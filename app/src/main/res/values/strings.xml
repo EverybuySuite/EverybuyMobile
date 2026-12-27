@@ -319,6 +319,8 @@
     <string name="updates_installed_version">Installed version</string>
     <string name="updates_beta_title">Beta updates</string>
     <string name="updates_beta_body">Get early access to new features.</string>
+    <string name="updates_channel_stable">Stable</string>
+    <string name="updates_channel_dev">Dev</string>
     <string name="updates_check_now">Check for updates</string>
     <string name="updates_checking">Checking for updates…</string>
     <string name="updates_view_update">View update</string>
