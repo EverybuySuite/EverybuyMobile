@@ -32,7 +32,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,7 +65,7 @@ fun MoreBottomSheet(
         MoreEntry(R.string.more_stocktakes, R.string.more_stocktakes_body, Icons.Rounded.Inventory, "stocktakes"),
         MoreEntry(R.string.more_settings, R.string.more_settings_body, Icons.Rounded.Settings, "settings"),
     )
-    val maxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.92f
+    val maxHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } * 0.92f
 
     GlassModalBottomSheet(
         onDismissRequest = onDismiss,

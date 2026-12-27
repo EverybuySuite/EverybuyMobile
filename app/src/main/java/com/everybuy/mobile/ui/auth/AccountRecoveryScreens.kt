@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -45,9 +46,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.everybuy.mobile.ui.components.VerticalSpacer
 
 @Composable
@@ -202,41 +202,35 @@ fun ResetPasswordScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant,
                     )
-                    OutlinedTextField(
+                    SecurePasswordField(
                         value = state.password,
                         onValueChange = viewModel::setPassword,
+                        label = { Text("New password") },
                         modifier = Modifier
                             .fillMaxWidth()
                             .keyboardScrollIntoView(),
-                        label = { Text("New password") },
-                        singleLine = true,
                         enabled = !state.saving,
                         isError = state.error != null,
                         shape = MaterialTheme.shapes.large,
-                        visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
-                        keyboardActions = KeyboardActions(onNext = { confirmationFocusRequester.requestFocus() }),
+                        onKeyboardAction = KeyboardActionHandler { confirmationFocusRequester.requestFocus() },
                     )
-                    OutlinedTextField(
+                    SecurePasswordField(
                         value = state.confirmation,
                         onValueChange = viewModel::setConfirmation,
+                        label = { Text("Confirm new password") },
                         modifier = Modifier
                             .fillMaxWidth()
                             .keyboardScrollIntoView()
                             .focusRequester(confirmationFocusRequester),
-                        label = { Text("Confirm new password") },
-                        singleLine = true,
                         enabled = !state.saving,
                         isError = state.error != null,
                         shape = MaterialTheme.shapes.large,
-                        visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(
-                            onDone = {
-                                focusManager.clearFocus()
-                                token?.let(viewModel::submit)
-                            },
-                        ),
+                        onKeyboardAction = KeyboardActionHandler {
+                            focusManager.clearFocus()
+                            viewModel.submit(token)
+                        },
                     )
                     state.error?.let {
                         Text(
@@ -249,7 +243,7 @@ fun ResetPasswordScreen(
                     Button(
                         onClick = {
                             focusManager.clearFocus()
-                            token?.let(viewModel::submit)
+                            viewModel.submit(token)
                         },
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !state.saving && state.password.isNotBlank() && state.confirmation.isNotBlank(),
@@ -323,29 +317,25 @@ fun ResetPasswordScreen(
                     modifier = Modifier.padding(top = 8.dp),
                 )
                 Spacer(Modifier.height(16.dp))
-                OutlinedTextField(
-                    current.password,
-                    viewModel::setPassword,
-                    Modifier.fillMaxWidth().keyboardScrollIntoView(),
+                SecurePasswordField(
+                    value = current.password,
+                    onValueChange = viewModel::setPassword,
                     label = { Text("Choose a password") },
+                    modifier = Modifier.fillMaxWidth().keyboardScrollIntoView(),
                     supportingText = { Text("$PASSWORD_MIN–$PASSWORD_MAX characters") },
-                    singleLine = true,
                     enabled = !current.accepting,
-                    visualTransformation = PasswordVisualTransformation(),
                 )
                 Spacer(Modifier.height(10.dp))
-                OutlinedTextField(
-                    current.confirmation,
-                    viewModel::setConfirmation,
-                    Modifier.fillMaxWidth().keyboardScrollIntoView(),
+                SecurePasswordField(
+                    value = current.confirmation,
+                    onValueChange = viewModel::setConfirmation,
                     label = { Text("Confirm password") },
-                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().keyboardScrollIntoView(),
                     enabled = !current.accepting,
-                    visualTransformation = PasswordVisualTransformation(),
                 )
                 current.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
                 Button(
-                    onClick = { token?.let(viewModel::accept) },
+                    onClick = { viewModel.accept(token) },
                     modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
                     enabled = !current.accepting && current.password.isNotBlank() && current.confirmation.isNotBlank(),
                 ) {

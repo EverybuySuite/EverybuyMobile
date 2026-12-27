@@ -54,7 +54,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.everybuy.mobile.core.util.formatLagosDate
 import com.everybuy.mobile.data.StaffInvitationDto
@@ -290,7 +291,9 @@ import com.everybuy.mobile.data.StaffMemberDto
         sheetState = sheetState,
     ) {
         Column(
-            Modifier.fillMaxWidth().heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.7f),
+            Modifier.fillMaxWidth().heightIn(
+                max = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } * 0.7f,
+            ),
         ) {
             SheetHeader(title, onClose = {
                 scope.launch {

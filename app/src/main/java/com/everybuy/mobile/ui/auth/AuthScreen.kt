@@ -59,7 +59,6 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.luminance
@@ -266,14 +265,12 @@ private fun SignInScreen(
                                     singleLine = true,
                                     shape = MaterialTheme.shapes.large,
                                 )
-                                OutlinedTextField(
+                                SecurePasswordField(
                                     value = password,
                                     onValueChange = { password = it },
-                                    modifier = Modifier.fillMaxWidth().keyboardScrollIntoView(),
                                     label = { Text(stringResource(R.string.auth_password)) },
-                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth().keyboardScrollIntoView(),
                                     shape = MaterialTheme.shapes.large,
-                                    visualTransformation = PasswordVisualTransformation(),
                                 )
                                 Button(
                                     onClick = { signIn(email, password) },

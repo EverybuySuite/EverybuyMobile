@@ -18,7 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.everybuy.mobile.ui.auth.AppFont
 import com.everybuy.mobile.ui.auth.AppTheme
 import com.everybuy.mobile.ui.auth.AuthDeepLink

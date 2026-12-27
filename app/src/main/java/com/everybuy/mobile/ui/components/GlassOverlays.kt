@@ -191,9 +191,7 @@ private fun WindowBlurEffect(dialog: Boolean = false) {
     SideEffect {
         if (shouldBlur) {
             window.addFlags(LayoutParams.FLAG_BLUR_BEHIND)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                window.setBackgroundBlurRadius(with(density) { BLUR_RADIUS_DP.dp.roundToPx() })
-            }
+            window.setBackgroundBlurRadius(with(density) { BLUR_RADIUS_DP.dp.roundToPx() })
         } else {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 window.setBackgroundBlurRadius(0)

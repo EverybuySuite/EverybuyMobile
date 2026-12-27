@@ -39,9 +39,7 @@
     <string name="action_apply_filters">Apply filters</string>
     <string name="action_sign_out">Sign out</string>
     <string name="action_close">Close</string>
-    <string name="action_cycle_theme">Change theme</string>
     <string name="search_clear">Clear search</string>
-    <string name="loading">Loading…</string>
     <string name="session_expired">Your session has expired. Returning to sign in…</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_dismiss">Dismiss</string>
@@ -51,7 +49,6 @@
     <string name="inventory_subtitle">Stock on hand and product prices</string>
     <string name="inventory_search">Search products</string>
     <string name="inventory_add_product">Add product</string>
-    <string name="inventory_loading">Loading products…</string>
     <string name="inventory_empty">No active products yet.</string>
     <string name="inventory_no_matches">No products match your search.</string>
     <string name="inventory_all_categories">All categories</string>
@@ -63,7 +60,6 @@
         <item quantity="one">%d pack</item>
         <item quantity="other">%d packs</item>
     </plurals>
-    <string name="inventory_packs_in_stock">packs in stock</string>
     <string name="inventory_price_per_bag">%1$s per bag</string>
     <string name="inventory_low_stock">Low stock</string>
 
@@ -74,7 +70,6 @@
     <string name="overview_monthly">Monthly</string>
     <string name="overview_profit">Profit</string>
     <string name="overview_record_sale">Record sale</string>
-    <string name="overview_at_a_glance">Today at a glance</string>
     <string name="overview_sales_today">Sales today</string>
     <string name="overview_payments_received">Payments received</string>
     <string name="overview_customer_balances">Customer balances</string>
@@ -88,7 +83,6 @@
     <string name="overview_view_inventory">View inventory ›</string>
     <string name="overview_no_low_stock">Every product is above the low-stock threshold.</string>
     <string name="overview_no_sales">No sales recorded today.</string>
-    <string name="overview_loading">Loading today’s overview…</string>
     <plurals name="overview_sales_count">
         <item quantity="one">%1$d sale</item>
         <item quantity="other">%1$d sales</item>
@@ -116,7 +110,6 @@
     <string name="sales_title">Sales</string>
     <string name="sales_search">Search sale number or customer</string>
     <string name="sales_record_sale">Record sale</string>
-    <string name="sales_loading">Loading sales…</string>
     <string name="sales_no_results">No sales found</string>
     <string name="sales_no_results_body">Record a sale or change the filters.</string>
     <plurals name="sales_count">
@@ -136,14 +129,12 @@
     <string name="sales_to">To</string>
     <string name="sales_date_hint">YYYY-MM-DD</string>
     <string name="sales_walk_in">Walk-in customer</string>
-    <string name="sales_total">Total %1$s</string>
     <string name="sales_balance">Balance %1$s</string>
 
     <!-- Customers -->
     <string name="customers_title">Customers</string>
     <string name="customers_search">Search name or phone</string>
     <string name="customers_add">Add customer</string>
-    <string name="customers_loading">Loading customers…</string>
     <string name="customers_empty">No customers yet</string>
     <string name="customers_empty_body">Add a customer to link sales paid later and repayments.</string>
     <string name="customers_no_matches">No matching customers</string>
@@ -154,7 +145,6 @@
     <string name="customers_owed">Owed by customers</string>
     <string name="customers_active_count">%1$d of %2$d</string>
     <string name="customers_no_phone">No phone number</string>
-    <string name="customers_owes">Owes %1$s</string>
     <string name="customers_no_balance">No balance</string>
     <string name="customers_statement">Statement</string>
     <plurals name="customers_shown">
@@ -166,7 +156,6 @@
     <string name="history_title">Stock history</string>
     <string name="history_subtitle">Every stock movement, newest first</string>
     <string name="history_search">Search movements</string>
-    <string name="history_loading">Loading stock movements…</string>
     <string name="history_adjust_stock">Adjust stock</string>
     <string name="history_choose_product">Choose product</string>
     <string name="history_all_products">All products</string>
@@ -212,7 +201,6 @@
     <string name="counts_title">Stock counts</string>
     <string name="counts_subtitle">Count physical stock and review differences</string>
     <string name="counts_new">Start stocktake</string>
-    <string name="counts_loading">Loading stocktakes…</string>
     <string name="counts_empty">No stocktakes yet</string>
     <string name="counts_empty_body">Count the stock on your shelves. Each active product starts with its current stock; counts change stock only after an owner approves them.</string>
     <plurals name="counts_total">
@@ -243,7 +231,6 @@
     <string name="expenses_title">Expenses</string>
     <string name="expenses_subtitle">Shop spending recorded by staff</string>
     <string name="expenses_record">Record expense</string>
-    <string name="expenses_loading">Loading expenses…</string>
     <string name="expenses_empty">No expenses recorded</string>
     <string name="expenses_empty_body">Record shop spending so the profit report stays accurate.</string>
     <string name="expenses_no_matches">No matching expenses</string>
@@ -266,7 +253,6 @@
     <!-- Audit -->
     <string name="audit_title">Activity log</string>
     <string name="audit_subtitle">Important changes made in the shop</string>
-    <string name="audit_loading">Loading activity…</string>
     <string name="audit_empty">No activity yet</string>
     <string name="audit_empty_body">Record an expense and it will appear here.</string>
     <string name="audit_no_matches">No matching entries</string>
@@ -276,7 +262,6 @@
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
-    <string name="settings_theme">Appearance</string>
     <string name="settings_theme_body">Choose how Everybuy looks on this device.</string>
     <string name="settings_theme_mode">Theme</string>
     <string name="settings_theme_mode_body">Follow your device or choose a light or dark theme.</string>
@@ -289,32 +274,15 @@
     <string name="theme_dark">Dark</string>
     <string name="state_selected">Selected</string>
     <string name="state_not_selected">Not selected</string>
-    <string name="settings_account">Account</string>
-    <string name="settings_account_body">Signed in to Everybuy.</string>
     <string name="settings_role">Role</string>
     <string name="settings_email">Email</string>
     <string name="settings_name">Display name</string>
-    <string name="settings_profile">Profile</string>
-    <string name="settings_profile_body">Read from your Everybuy account.</string>
     <string name="settings_edit_name">Edit</string>
-    <string name="settings_shop">Shop details</string>
-    <string name="settings_shop_card">Shop information</string>
     <string name="settings_shop_body_owner">Shown on receipts and reports. Only owners can change these.</string>
     <string name="settings_shop_body_staff">Only owners can change the shop details.</string>
-    <string name="settings_manage">Manage</string>
-    <string name="settings_manage_body">Manage your team, categories, brands and suppliers.</string>
-    <string name="settings_team">Team</string>
-    <string name="settings_team_body">Roles, access and pending invitations</string>
-    <string name="settings_catalog">Categories &amp; brands</string>
-    <string name="settings_catalog_body">Organise products by category and brand.</string>
-    <string name="settings_suppliers">Suppliers</string>
-    <string name="settings_suppliers_body">Contacts used when receiving stock</string>
-    <string name="settings_loading">Loading settings…</string>
     <string name="settings_sign_out_body">Sign out on this device. You’ll need to sign in again next time.</string>
 
     <!-- App updates -->
-    <string name="updates_section_title">App updates</string>
-    <string name="updates_section_body">Check for new Everybuy versions.</string>
     <string name="updates_card_title">Software update</string>
     <string name="updates_card_body">Check for updates and manage early access.</string>
     <string name="updates_installed_version">Installed version</string>
@@ -348,7 +316,6 @@
     <!-- Previews -->
     <string name="preview_sample_product">Baby diapers</string>
     <string name="preview_sample_brand">Everybuy baby</string>
-    <string name="preview_sample_customer">Amina Bello</string>
     <string name="preview_long_customer_name">Alexandria Chukwuebuka Ezeagwuna-Okafor</string>
     <string name="preview_long_product_name">Ultra-absorbent newborn protection diapers with extra-soft leak guards</string>
 </resources>

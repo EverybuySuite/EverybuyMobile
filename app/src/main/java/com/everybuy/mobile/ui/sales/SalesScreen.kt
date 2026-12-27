@@ -56,8 +56,6 @@ import com.everybuy.mobile.ui.components.keyboardScrollIntoView
 import com.everybuy.mobile.ui.components.TonalBadge
 import com.everybuy.mobile.ui.components.TonalCard
 import com.everybuy.mobile.ui.components.listBottomPadding
-import com.everybuy.mobile.ui.components.rememberGlassStyle
-import dev.chrisbanes.haze.hazeEffect
 
 private val statusFilters = listOf(
     R.string.sales_filter_all to null,

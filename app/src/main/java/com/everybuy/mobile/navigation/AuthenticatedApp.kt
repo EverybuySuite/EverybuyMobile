@@ -69,7 +69,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavType
@@ -98,7 +98,6 @@ import com.everybuy.mobile.ui.components.ShellRefreshReporter
 import com.everybuy.mobile.ui.theme.rememberSystemAnimationsEnabled
 import com.everybuy.mobile.ui.theme.systemAnimationsEnabled
 import com.everybuy.mobile.ui.components.glass
-import com.everybuy.mobile.ui.components.hazeBlurEnabled
 import com.everybuy.mobile.ui.customers.CustomerDetailScreen
 import com.everybuy.mobile.ui.customers.CustomerFormScreen
 import com.everybuy.mobile.ui.customers.CustomersScreen
@@ -205,12 +204,12 @@ fun AuthenticatedApp(
     val backStack by navController.currentBackStackEntryAsState()
     val destination = backStack?.destination
     val showChrome = destination?.route in mainRoutes
-    val windowSizeClass = currentWindowAdaptiveInfo().windowSizeClass
+    val windowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass
     val widthAtLeastMedium = windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
     val widthAtLeastExpanded = windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
     val useRail = showChrome && widthAtLeastMedium
     val shellTitle = screenTitleFor(destination?.route)
-    val hazeState = rememberHazeState(blurEnabled = hazeBlurEnabled())
+    val hazeState = rememberHazeState()
     var moreSheetOpen by rememberSaveable { mutableStateOf(false) }
     val updateViewModel: UpdateViewModel = hiltViewModel()
     val updateState by updateViewModel.state.collectAsState()
