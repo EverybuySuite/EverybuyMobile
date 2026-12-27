@@ -93,51 +93,28 @@ fun AuthScreen(
         }
         return
     }
-    val screenKey = when (state) {
-        AuthState.Loading -> "loading"
-        is AuthState.SignedIn -> "signed_in"
-        else -> "auth"
-    }
-    key(screenKey) {
-        val animationsEnabled = systemAnimationsEnabled()
-        val alpha = androidx.compose.runtime.remember {
-            Animatable(if (animationsEnabled) 0f else 1f)
-        }
-        LaunchedEffect(alpha) {
-            if (animationsEnabled) {
-                alpha.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
-                )
-            }
-        }
-        Box(
-            Modifier
-                .fillMaxSize()
-                .graphicsLayer { this.alpha = alpha.value },
-        ) {
-            val current = state as? AuthState.SignedIn
-            if (current != null) {
-                AuthenticatedApp(
-                    user = current.user,
-                    staff = current.staff,
-                    theme = theme,
-                    materialColors = materialColors,
-                    font = font,
-                    onSignOut = signOut,
-                    setTheme = setTheme,
-                    setMaterialColors = setMaterialColors,
-                    setFont = setFont,
-                )
-            } else {
-                AuthFlow(
-                    state = state,
-                    signIn = signIn,
-                    verifyTotp = verifyTotp,
-                    retrySession = retrySession,
-                    signOut = signOut,
-                )
-            }
+    Box(Modifier.fillMaxSize()) {
+        val current = state as? AuthState.SignedIn
+        if (current != null) {
+            AuthenticatedApp(
+                user = current.user,
+                staff = current.staff,
+                theme = theme,
+                materialColors = materialColors,
+                font = font,
+                onSignOut = signOut,
+                setTheme = setTheme,
+                setMaterialColors = setMaterialColors,
+                setFont = setFont,
+            )
+        } else {
+            AuthFlow(
+                state = state,
+                signIn = signIn,
+                verifyTotp = verifyTotp,
+                retrySession = retrySession,
+                signOut = signOut,
+            )
         }
     }
 }
@@ -178,9 +155,9 @@ private fun ConnectingScreen(
         contentAlignment = Alignment.Center,
     ) {
         androidx.compose.foundation.Image(
-            painter = androidx.compose.ui.res.painterResource(R.drawable.ic_launcher_foreground),
+            painter = androidx.compose.ui.res.painterResource(R.drawable.ic_splash_icon),
             contentDescription = null,
-            modifier = Modifier.size(120.dp),
+            modifier = Modifier.size(108.dp),
         )
     }
 }
