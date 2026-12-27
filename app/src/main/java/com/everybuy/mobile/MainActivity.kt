@@ -26,7 +26,7 @@ import com.everybuy.mobile.ui.auth.AuthScreen
 import com.everybuy.mobile.ui.auth.AuthViewModel
 import com.everybuy.mobile.ui.auth.parseAuthDeepLink
 import com.everybuy.mobile.ui.theme.EverybuyTheme
-import com.everybuy.mobile.ui.theme.ThemeAppearance
+import com.everybuy.mobile.ui.theme.isDark
 import com.everybuy.mobile.ui.theme.resolveThemeAppearance
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -55,21 +55,21 @@ class MainActivity : ComponentActivity() {
             val viewModel: AuthViewModel = hiltViewModel()
             val state by viewModel.state.collectAsState()
             val theme by viewModel.theme.collectAsState(initial = AppTheme.SYSTEM)
-            val amoledDarkMode by viewModel.amoledDarkMode.collectAsState(initial = false)
+            val materialColors by viewModel.materialColors.collectAsState(initial = true)
             val font by viewModel.font.collectAsState(initial = AppFont.SYSTEM)
-            EverybuyTheme(theme = theme, amoledDarkMode = amoledDarkMode, font = font) {
-                SystemBars(dark = resolveThemeAppearance(theme, amoledDarkMode, isSystemInDarkTheme()) != ThemeAppearance.LIGHT)
+            EverybuyTheme(theme = theme, materialColors = materialColors, font = font) {
+                SystemBars(dark = resolveThemeAppearance(theme, materialColors, isSystemInDarkTheme()).isDark)
                 AuthScreen(
                     state = state,
                     theme = theme,
-                    amoledDarkMode = amoledDarkMode,
+                    materialColors = materialColors,
                     font = font,
                     signIn = viewModel::signIn,
                     verifyTotp = viewModel::verifyTotp,
                     retrySession = { viewModel.restore() },
                     signOut = { viewModel.signOut() },
                     setTheme = { viewModel.setTheme(it) },
-                    setAmoledDarkMode = { viewModel.setAmoledDarkMode(it) },
+                    setMaterialColors = { viewModel.setMaterialColors(it) },
                     setFont = { viewModel.setFont(it) },
                     deepLink = deepLink,
                     onDeepLinkHandled = {
