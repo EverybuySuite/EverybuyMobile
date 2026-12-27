@@ -8,8 +8,13 @@ plugins {
     alias(libs.plugins.hilt)
 }
 
-val productionApiBaseUrl = System.getenv("EVERYBUY_API_BASE_URL")
-    ?: (project.findProperty("EVERYBUY_API_BASE_URL") as? String)
+val localProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.isFile) f.inputStream().use(::load)
+}
+
+val apiBaseUrl = System.getenv("EVERYBUY_API_BASE_URL")
+    ?: localProps.getProperty("EVERYBUY_API_BASE_URL")
     ?: ""
 val versionCodeProperty = providers.gradleProperty("everybuy.versionCode").orNull
 val appVersionCode = versionCodeProperty?.toIntOrNull()
@@ -51,7 +56,7 @@ val validateReleaseSigning = tasks.register("validateReleaseSigning") {
             if (releaseStorePassword.isNullOrBlank()) add("EVERYBUY_STORE_PASSWORD")
             if (releaseKeyAlias.isNullOrBlank()) add("EVERYBUY_KEY_ALIAS")
             if (releaseKeyPassword.isNullOrBlank()) add("EVERYBUY_KEY_PASSWORD")
-            if (productionApiBaseUrl.isBlank()) add("EVERYBUY_API_BASE_URL")
+            if (apiBaseUrl.isBlank()) add("EVERYBUY_API_BASE_URL")
         }
         check(missing.isEmpty()) {
             "Release signing is not configured (${missing.joinToString()}). " +
@@ -77,7 +82,7 @@ android {
         versionCode = appVersionCode
         versionName = appVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("String", "API_BASE_URL", "\"$productionApiBaseUrl\"")
+        buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
     }
 
     signingConfigs {
@@ -104,6 +109,7 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             isMinifyEnabled = false
+            buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
         }
         release {
             isMinifyEnabled = true
@@ -112,7 +118,7 @@ android {
                 signingConfig = signingConfigs.getByName("release")
             }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            buildConfigField("String", "API_BASE_URL", "\"$productionApiBaseUrl\"")
+            buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
         }
     }
 
