@@ -8,44 +8,67 @@ import org.junit.Test
 
 class ThemeResolutionTest {
     @Test
-    fun `light preference always resolves to light`() {
-        assertEquals(ThemeAppearance.LIGHT, resolveThemeAppearance(AppTheme.LIGHT, amoledDarkMode = false, systemDark = false))
-        assertEquals(ThemeAppearance.LIGHT, resolveThemeAppearance(AppTheme.LIGHT, amoledDarkMode = true, systemDark = true))
+    fun `light preference resolves to material or default light`() {
+        assertEquals(ThemeAppearance.LIGHT, resolveThemeAppearance(AppTheme.LIGHT, materialColors = true, systemDark = false))
+        assertEquals(ThemeAppearance.LIGHT, resolveThemeAppearance(AppTheme.LIGHT, materialColors = true, systemDark = true))
+        assertEquals(ThemeAppearance.DEFAULT_LIGHT, resolveThemeAppearance(AppTheme.LIGHT, materialColors = false, systemDark = false))
+        assertEquals(ThemeAppearance.DEFAULT_LIGHT, resolveThemeAppearance(AppTheme.LIGHT, materialColors = false, systemDark = true))
     }
 
     @Test
-    fun `dark preference uses amoled only when enabled`() {
-        assertEquals(ThemeAppearance.DARK, resolveThemeAppearance(AppTheme.DARK, amoledDarkMode = false, systemDark = false))
-        assertEquals(ThemeAppearance.AMOLED, resolveThemeAppearance(AppTheme.DARK, amoledDarkMode = true, systemDark = false))
+    fun `dark preference resolves to material or default dark`() {
+        assertEquals(ThemeAppearance.DARK, resolveThemeAppearance(AppTheme.DARK, materialColors = true, systemDark = false))
+        assertEquals(ThemeAppearance.DARK, resolveThemeAppearance(AppTheme.DARK, materialColors = true, systemDark = true))
+        assertEquals(ThemeAppearance.DEFAULT_DARK, resolveThemeAppearance(AppTheme.DARK, materialColors = false, systemDark = false))
+        assertEquals(ThemeAppearance.DEFAULT_DARK, resolveThemeAppearance(AppTheme.DARK, materialColors = false, systemDark = true))
     }
 
     @Test
-    fun `system preference follows light mode regardless of amoled preference`() {
-        assertEquals(ThemeAppearance.LIGHT, resolveThemeAppearance(AppTheme.SYSTEM, amoledDarkMode = false, systemDark = false))
-        assertEquals(ThemeAppearance.LIGHT, resolveThemeAppearance(AppTheme.SYSTEM, amoledDarkMode = true, systemDark = false))
+    fun `system preference resolves light and dark with material colors on and off`() {
+        assertEquals(ThemeAppearance.LIGHT, resolveThemeAppearance(AppTheme.SYSTEM, materialColors = true, systemDark = false))
+        assertEquals(ThemeAppearance.DARK, resolveThemeAppearance(AppTheme.SYSTEM, materialColors = true, systemDark = true))
+        assertEquals(ThemeAppearance.DEFAULT_LIGHT, resolveThemeAppearance(AppTheme.SYSTEM, materialColors = false, systemDark = false))
+        assertEquals(ThemeAppearance.DEFAULT_DARK, resolveThemeAppearance(AppTheme.SYSTEM, materialColors = false, systemDark = true))
     }
 
     @Test
-    fun `system dark mode applies the saved amoled preference`() {
-        assertEquals(ThemeAppearance.DARK, resolveThemeAppearance(AppTheme.SYSTEM, amoledDarkMode = false, systemDark = true))
-        assertEquals(ThemeAppearance.AMOLED, resolveThemeAppearance(AppTheme.SYSTEM, amoledDarkMode = true, systemDark = true))
-    }
-
-    @Test
-    fun `legacy amoled theme migrates to dark with amoled enabled`() {
+    fun `fresh install defaults to system theme with material colors enabled`() {
         assertEquals(
-            ThemePreferenceValues(theme = AppTheme.DARK, amoledDarkMode = true),
-            themePreferenceValues(themeValue = "AMOLED", amoledDarkMode = null),
+            ThemePreferenceValues(theme = AppTheme.SYSTEM, materialColors = true),
+            themePreferenceValues(themeValue = null, materialColors = null, amoledDarkMode = null),
         )
     }
 
     @Test
-    fun `saved amoled preference remains intact when light is selected`() {
-        val preferences = themePreferenceValues(themeValue = "LIGHT", amoledDarkMode = true)
-        assertEquals(ThemePreferenceValues(theme = AppTheme.LIGHT, amoledDarkMode = true), preferences)
+    fun `amoled preference migrates cleanly to material colors`() {
         assertEquals(
-            ThemeAppearance.LIGHT,
-            resolveThemeAppearance(preferences.theme, preferences.amoledDarkMode, systemDark = true),
+            ThemePreferenceValues(theme = AppTheme.DARK, materialColors = false),
+            themePreferenceValues(themeValue = "DARK", materialColors = null, amoledDarkMode = true),
+        )
+        assertEquals(
+            ThemePreferenceValues(theme = AppTheme.DARK, materialColors = true),
+            themePreferenceValues(themeValue = "DARK", materialColors = null, amoledDarkMode = false),
+        )
+        assertEquals(
+            ThemePreferenceValues(theme = AppTheme.DARK, materialColors = false),
+            themePreferenceValues(themeValue = "AMOLED", materialColors = null, amoledDarkMode = null),
+        )
+    }
+
+    @Test
+    fun `material colors preference is retained across theme mode switches`() {
+        val light = themePreferenceValues(themeValue = "LIGHT", materialColors = false, amoledDarkMode = null)
+        assertEquals(ThemePreferenceValues(theme = AppTheme.LIGHT, materialColors = false), light)
+        assertEquals(
+            ThemeAppearance.DEFAULT_LIGHT,
+            resolveThemeAppearance(light.theme, light.materialColors, systemDark = true),
+        )
+
+        val system = themePreferenceValues(themeValue = "SYSTEM", materialColors = false, amoledDarkMode = null)
+        assertEquals(ThemePreferenceValues(theme = AppTheme.SYSTEM, materialColors = false), system)
+        assertEquals(
+            ThemeAppearance.DEFAULT_DARK,
+            resolveThemeAppearance(system.theme, system.materialColors, systemDark = true),
         )
     }
 }

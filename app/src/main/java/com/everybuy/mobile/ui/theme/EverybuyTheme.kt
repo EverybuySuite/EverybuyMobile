@@ -210,15 +210,16 @@ private val AmoledScheme: ColorScheme = GreenDarkScheme.copy(
 @Composable
 fun EverybuyTheme(
     theme: AppTheme,
-    amoledDarkMode: Boolean = false,
+    materialColors: Boolean = true,
     font: AppFont = AppFont.POPPINS,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     val systemDark = isSystemInDarkTheme()
-    val appearance = resolveThemeAppearance(theme, amoledDarkMode, systemDark)
+    val appearance = resolveThemeAppearance(theme, materialColors, systemDark)
     val colors = when (appearance) {
-        ThemeAppearance.AMOLED -> AmoledScheme
+        ThemeAppearance.DEFAULT_DARK -> AmoledScheme
+        ThemeAppearance.DEFAULT_LIGHT -> GreenLightScheme
         ThemeAppearance.LIGHT ->
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) dynamicLightColorScheme(context) else GreenLightScheme
         ThemeAppearance.DARK ->

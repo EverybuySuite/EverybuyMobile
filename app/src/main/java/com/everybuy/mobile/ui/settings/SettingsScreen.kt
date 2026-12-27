@@ -82,8 +82,8 @@ fun SettingsScreen(
     role: String,
     theme: AppTheme,
     onThemeChange: (AppTheme) -> Unit,
-    amoledDarkMode: Boolean,
-    onAmoledDarkModeChange: (Boolean) -> Unit,
+    materialColors: Boolean,
+    onMaterialColorsChange: (Boolean) -> Unit,
     font: AppFont,
     onFontChange: (AppFont) -> Unit,
     isOwner: Boolean,
@@ -171,19 +171,26 @@ fun SettingsScreen(
                         Text(stringResource(R.string.settings_theme_mode), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         Text(stringResource(R.string.settings_theme_mode_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         ConnectedButtonGroup(options = AppTheme.entries.toList(), selected = theme, onSelect = onThemeChange, label = { themeLabels[it.ordinal] })
-                        if (theme == AppTheme.DARK) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
                                 Text(
-                                    stringResource(R.string.settings_amoled_dark_mode),
-                                    modifier = Modifier.weight(1f),
+                                    stringResource(R.string.settings_material_colors),
                                     style = MaterialTheme.typography.titleSmall,
                                 )
-                                Switch(checked = amoledDarkMode, onCheckedChange = onAmoledDarkModeChange)
+                                Text(
+                                    stringResource(R.string.settings_material_colors_body),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
+                            Switch(checked = materialColors, onCheckedChange = onMaterialColorsChange)
                         }
                         HorizontalDivider()
                         SettingsCardHeader(
