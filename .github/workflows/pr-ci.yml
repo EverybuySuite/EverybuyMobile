@@ -36,6 +36,20 @@ jobs:
             "platforms;android-37.0" \
             "build-tools;36.0.0"
 
+      - name: Require secrets
+        env:
+          API_BASE_URL: ${{ secrets.API_BASE_URL }}
+        run: |
+          set -euo pipefail
+          missing=()
+          [[ -z "${API_BASE_URL}" ]] && missing+=("API_BASE_URL")
+          if ((${#missing[@]} > 0)); then
+            echo "::error::Missing required repository secrets: ${missing[*]}"
+            echo "Configure these under Settings → Secrets and variables → Actions before publishing a release."
+            echo "See README.md → Publishing releases for setup steps. An unsigned APK will not be published."
+            exit 1
+          fi
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@017a9effdb900e5b5b2fddfb590a105619dca3c3 # v4.4.2
         with:
@@ -43,4 +57,6 @@ jobs:
           validate-wrappers: true
 
       - name: Build, lint and test
+        env:
+          EVERYBUY_API_BASE_URL: ${{ secrets.API_BASE_URL }}
         run: ./gradlew --no-daemon --stacktrace assembleDebug lintDebug testDebugUnitTest
