@@ -330,7 +330,7 @@ import com.everybuy.mobile.data.StaffMemberDto
         title = { Text("Invite staff") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("The backend emails a one-time link that expires after 24 hours.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Emails a one-time link that expires after 24 hours.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(name, { if (it.length <= PROFILE_NAME_MAX) name = it }, Modifier.fillMaxWidth().keyboardScrollIntoView(), label = { Text("Name") }, singleLine = true)
                 OutlinedTextField(email, { email = it.trim() }, Modifier.fillMaxWidth().keyboardScrollIntoView(), label = { Text("Email") }, singleLine = true)
                 if (error != null) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
