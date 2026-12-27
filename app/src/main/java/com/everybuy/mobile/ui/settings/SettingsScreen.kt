@@ -122,7 +122,6 @@ fun SettingsScreen(
         AppTheme.LIGHT -> stringResource(R.string.theme_light)
         AppTheme.DARK -> stringResource(R.string.theme_dark)
     } }
-    val fontLabels = AppFont.entries.map { option -> if (option == AppFont.SYSTEM) stringResource(R.string.font_system) else stringResource(R.string.font_poppins) }
 
     val allDestinations = remember(isOwner) { if (isOwner) SettingsDestinations else SettingsDestinations.take(4) }
     val filtered = remember(query, allDestinations) {
@@ -187,8 +186,19 @@ fun SettingsScreen(
                             }
                         }
                         HorizontalDivider()
-                        SettingsCardHeader(icon = Icons.Rounded.TextFields, title = stringResource(R.string.settings_font), supporting = stringResource(R.string.settings_font_body))
-                        ConnectedButtonGroup(options = AppFont.entries.toList(), selected = font, onSelect = onFontChange, label = { fontLabels[it.ordinal] })
+                        SettingsCardHeader(
+                            icon = Icons.Rounded.TextFields,
+                            title = stringResource(R.string.settings_use_system_font),
+                            supporting = stringResource(R.string.settings_use_system_font_body),
+                            action = {
+                                Switch(
+                                    checked = font == AppFont.SYSTEM,
+                                    onCheckedChange = { useSystem ->
+                                        onFontChange(if (useSystem) AppFont.SYSTEM else AppFont.POPPINS)
+                                    },
+                                )
+                            },
+                        )
                     } }
                     "updates" -> if (updateState != null) item { AppUpdatesCard(state = updateState, onChannelSelect = onUpdateChannelChange, onCheckNow = onCheckForUpdates, onViewUpdate = onViewUpdate) } else item { Text("Update information is unavailable.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     "shop" -> {
