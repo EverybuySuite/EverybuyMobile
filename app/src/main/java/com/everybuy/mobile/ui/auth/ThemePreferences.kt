@@ -84,7 +84,7 @@ private object LegacyAmoledThemeMigration : DataMigration<Preferences> {
     val theme = values.map { it.theme }
     val materialColors = values.map { it.materialColors }
     val font = store.data.map { prefs ->
-        runCatching { AppFont.valueOf(prefs[FONT_KEY] ?: "SYSTEM") }.getOrDefault(AppFont.SYSTEM)
+        runCatching { AppFont.valueOf(prefs[FONT_KEY] ?: AppFont.POPPINS.name) }.getOrDefault(AppFont.POPPINS)
     }
     suspend fun set(theme: AppTheme) { store.edit { it[THEME_KEY] = theme.name } }
     suspend fun setMaterialColors(enabled: Boolean) { store.edit { it[MATERIAL_COLORS_KEY] = enabled } }

@@ -62,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.luminance
 import androidx.graphics.shapes.Morph
 import com.everybuy.mobile.R
 import com.everybuy.mobile.data.AuthState
@@ -150,7 +151,9 @@ private fun AuthFlow(
     signOut: () -> Unit,
 ) {
     when (state) {
-        AuthState.Loading -> ConnectingScreen()
+        AuthState.Loading -> ConnectingScreen(
+            isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f,
+        )
         else -> SignInScreen(
             state = state,
             signIn = signIn,
@@ -161,49 +164,24 @@ private fun AuthFlow(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ConnectingScreen() {
-    val colors = MaterialTheme.colorScheme
+private fun ConnectingScreen(
+    isDark: Boolean = androidx.compose.foundation.isSystemInDarkTheme(),
+) {
     Box(
-        Modifier
+        modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(colors.primaryContainer, colors.surface))),
+            .background(
+                if (isDark) androidx.compose.ui.graphics.Color.Black
+                else androidx.compose.ui.graphics.Color.White,
+            ),
+        contentAlignment = Alignment.Center,
     ) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Spacer(Modifier.weight(1f))
-            BrandMark()
-            Text(
-                text = stringResource(R.string.auth_title),
-                style = MaterialTheme.typography.displaySmallEmphasized,
-                fontWeight = FontWeight.Bold,
-                color = colors.onPrimaryContainer,
-                modifier = Modifier.padding(top = 24.dp),
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = stringResource(R.string.splash_tagline),
-                style = MaterialTheme.typography.bodyLarge,
-                color = colors.onPrimaryContainer.copy(alpha = 0.82f),
-                modifier = Modifier.padding(top = 8.dp),
-                textAlign = TextAlign.Center,
-            )
-            LoadingIndicator(modifier = Modifier.padding(top = 32.dp))
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = stringResource(R.string.splash_connecting),
-                style = MaterialTheme.typography.labelLarge,
-                color = colors.onPrimaryContainer,
-                modifier = Modifier.padding(bottom = 16.dp),
-                textAlign = TextAlign.Center,
-            )
-        }
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(R.drawable.ic_launcher_foreground),
+            contentDescription = null,
+            modifier = Modifier.size(120.dp),
+        )
     }
 }
 

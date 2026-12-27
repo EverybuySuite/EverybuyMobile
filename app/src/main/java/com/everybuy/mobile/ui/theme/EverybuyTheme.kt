@@ -116,7 +116,7 @@ fun everybuyTypography(font: AppFont): Typography {
     )
 }
 
-val EverybuyTypography: Typography = everybuyTypography(AppFont.SYSTEM)
+val EverybuyTypography: Typography = everybuyTypography(AppFont.POPPINS)
 
 /** Green seed-derived fallback used below API 31 and for the AMOLED variant. */
 internal val GreenLightScheme: ColorScheme = lightColorScheme(
@@ -211,7 +211,7 @@ private val AmoledScheme: ColorScheme = GreenDarkScheme.copy(
 fun EverybuyTheme(
     theme: AppTheme,
     materialColors: Boolean = true,
-    font: AppFont = AppFont.SYSTEM,
+    font: AppFont = AppFont.POPPINS,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -232,7 +232,7 @@ fun EverybuyTheme(
 @Composable
 fun EverybuyTheme(
     colors: ColorScheme,
-    font: AppFont = AppFont.SYSTEM,
+    font: AppFont = AppFont.POPPINS,
     content: @Composable () -> Unit,
 ) {
     val warningColor = if (colors.surface.luminance() < 0.5f) Color(0xFFFFD08A) else Color(0xFF7A4B00)
