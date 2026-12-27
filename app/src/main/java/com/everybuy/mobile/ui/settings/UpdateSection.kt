@@ -34,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
@@ -46,7 +47,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.everybuy.mobile.R
-import com.everybuy.mobile.ui.components.ConnectedButtonGroup
 import com.everybuy.mobile.ui.components.GlassModalBottomSheet
 import com.everybuy.mobile.ui.components.TonalCard
 import com.everybuy.mobile.ui.theme.EverybuyTheme
@@ -71,8 +71,6 @@ fun AppUpdatesCard(
     onViewUpdate: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val stableLabel = stringResource(R.string.updates_channel_stable)
-    val devLabel = stringResource(R.string.updates_channel_dev)
     val isChecking = state.status is UpdateStatus.Checking
     val isDownloading = state.status is UpdateStatus.Downloading
 
@@ -98,28 +96,33 @@ fun AppUpdatesCard(
                 )
             }
 
-            Text(
-                text = stringResource(R.string.updates_channel_label),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            ConnectedButtonGroup(
-                options = UpdateChannel.entries.toList(),
-                selected = state.channel,
-                onSelect = onChannelSelect,
-                label = { if (it == UpdateChannel.STABLE) stableLabel else devLabel },
-            )
-            Text(
-                text = stringResource(
-                    if (state.channel == UpdateChannel.STABLE) {
-                        R.string.updates_channel_stable_hint
-                    } else {
-                        R.string.updates_channel_dev_hint
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f).padding(end = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.updates_beta_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = stringResource(R.string.updates_beta_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = state.channel == UpdateChannel.DEV,
+                    onCheckedChange = { betaEnabled ->
+                        onChannelSelect(if (betaEnabled) UpdateChannel.DEV else UpdateChannel.STABLE)
                     },
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+                )
+            }
 
             HorizontalDivider()
             UpdateStatusInlineRow(state = state, onViewUpdate = onViewUpdate)
@@ -132,6 +135,7 @@ fun AppUpdatesCard(
                 FilledTonalButton(
                     onClick = onCheckNow,
                     enabled = !isChecking && !isDownloading,
+                    modifier = Modifier.weight(1f),
                 ) {
                     if (isChecking) {
                         LoadingIndicator(modifier = Modifier.size(18.dp))

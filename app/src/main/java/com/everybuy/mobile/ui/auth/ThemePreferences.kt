@@ -64,7 +64,7 @@ private object LegacyAmoledThemeMigration : DataMigration<Preferences> {
     val theme = values.map { it.theme }
     val amoledDarkMode = values.map { it.amoledDarkMode }
     val font = store.data.map { prefs ->
-        runCatching { AppFont.valueOf(prefs[FONT_KEY] ?: "SYSTEM") }.getOrDefault(AppFont.SYSTEM)
+        runCatching { AppFont.valueOf(prefs[FONT_KEY] ?: AppFont.POPPINS.name) }.getOrDefault(AppFont.POPPINS)
     }
     suspend fun set(theme: AppTheme) { store.edit { it[THEME_KEY] = theme.name } }
     suspend fun setAmoledDarkMode(enabled: Boolean) { store.edit { it[AMOLED_DARK_MODE_KEY] = enabled } }

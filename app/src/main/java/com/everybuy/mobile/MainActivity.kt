@@ -56,7 +56,7 @@ class MainActivity : ComponentActivity() {
             val state by viewModel.state.collectAsState()
             val theme by viewModel.theme.collectAsState(initial = AppTheme.SYSTEM)
             val amoledDarkMode by viewModel.amoledDarkMode.collectAsState(initial = false)
-            val font by viewModel.font.collectAsState(initial = AppFont.SYSTEM)
+            val font by viewModel.font.collectAsState(initial = AppFont.POPPINS)
             EverybuyTheme(theme = theme, amoledDarkMode = amoledDarkMode, font = font) {
                 SystemBars(dark = resolveThemeAppearance(theme, amoledDarkMode, isSystemInDarkTheme()) != ThemeAppearance.LIGHT)
                 AuthScreen(
