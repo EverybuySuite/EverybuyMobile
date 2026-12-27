@@ -1,9 +1,11 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
-    alias(libs.plugins.kotlin.kapt)
+    alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
 }
 
@@ -18,10 +20,21 @@ require(appVersionCode in 1..2_100_000_000) {
 }
 require(appVersionName.isNotBlank()) { "everybuy.versionName must not be empty" }
 
-val releaseStoreFile = providers.environmentVariable("EVERYBUY_STORE_FILE").orNull
-val releaseStorePassword = providers.environmentVariable("EVERYBUY_STORE_PASSWORD").orNull
-val releaseKeyAlias = providers.environmentVariable("EVERYBUY_KEY_ALIAS").orNull
-val releaseKeyPassword = providers.environmentVariable("EVERYBUY_KEY_PASSWORD").orNull
+val keystoreProperties = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.isFile) {
+        file.inputStream().use { load(it) }
+    }
+}
+
+fun signingProp(name: String): String? =
+    providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() }
+        ?: keystoreProperties.getProperty(name)?.takeIf { it.isNotBlank() }
+
+val releaseStoreFile = signingProp("EVERYBUY_STORE_FILE")
+val releaseStorePassword = signingProp("EVERYBUY_STORE_PASSWORD")
+val releaseKeyAlias = signingProp("EVERYBUY_KEY_ALIAS")
+val releaseKeyPassword = signingProp("EVERYBUY_KEY_PASSWORD")
 val releaseSigningConfigured = listOf(
     releaseStoreFile,
     releaseStorePassword,
@@ -146,7 +159,7 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     implementation(libs.hilt.android)
-    kapt(libs.hilt.compiler)
+    ksp(libs.hilt.compiler)
     implementation(libs.androidx.hilt.navigation.compose)
 
     implementation(libs.retrofit)
