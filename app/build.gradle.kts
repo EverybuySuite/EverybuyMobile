@@ -8,7 +8,9 @@ plugins {
     alias(libs.plugins.hilt)
 }
 
-val productionApiBaseUrl = "https://api.everybuy.loixrang.com/api/v1/"
+val productionApiBaseUrl = System.getenv("EVERYBUY_API_BASE_URL")
+    ?: (project.findProperty("EVERYBUY_API_BASE_URL") as? String)
+    ?: ""
 val versionCodeProperty = providers.gradleProperty("everybuy.versionCode").orNull
 val appVersionCode = versionCodeProperty?.toIntOrNull()
     ?: if (versionCodeProperty == null) 1 else error("everybuy.versionCode must be an integer")
@@ -41,6 +43,7 @@ val releaseSigningConfigured = listOf(
     releaseKeyPassword,
 ).all { !it.isNullOrBlank() }
 val validateReleaseSigning = tasks.register("validateReleaseSigning") {
+    description = "Validates that required release signing environment variables and keystore file are configured."
     doLast {
         val missing = buildList {
             if (releaseStoreFile.isNullOrBlank()) add("EVERYBUY_STORE_FILE")
@@ -48,6 +51,7 @@ val validateReleaseSigning = tasks.register("validateReleaseSigning") {
             if (releaseStorePassword.isNullOrBlank()) add("EVERYBUY_STORE_PASSWORD")
             if (releaseKeyAlias.isNullOrBlank()) add("EVERYBUY_KEY_ALIAS")
             if (releaseKeyPassword.isNullOrBlank()) add("EVERYBUY_KEY_PASSWORD")
+            if (productionApiBaseUrl.isBlank()) add("EVERYBUY_API_BASE_URL")
         }
         check(missing.isEmpty()) {
             "Release signing is not configured (${missing.joinToString()}). " +
@@ -108,6 +112,7 @@ android {
                 signingConfig = signingConfigs.getByName("release")
             }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            buildConfigField("String", "API_BASE_URL", "\"$productionApiBaseUrl\"")
         }
     }
 
@@ -176,5 +181,4 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
-    androidTestImplementation(platform(libs.androidx.compose.bom))
 }
