@@ -4,7 +4,6 @@
 
     <!-- Splash / auth -->
     <string name="splash_tagline">Shop stock, sales and customers in one place</string>
-    <string name="splash_connecting">Connecting securely…</string>
     <string name="splash_brand_mark">Everybuy shopping bag</string>
     <string name="auth_title">Everybuy</string>
     <string name="auth_subtitle">Sign in to your business</string>
