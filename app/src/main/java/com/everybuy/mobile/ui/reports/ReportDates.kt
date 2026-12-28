@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val monthPattern = Regex("""^(?!0000)\d{4}-(0[1-9]|1[0-2])$""")
-private val monthLabelFormatter = DateTimeFormatter.ofPattern("MMMM yyyy", Locale("en", "NG"))
+private val monthLabelFormatter = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.forLanguageTag("en-NG"))
 
 fun isReportMonth(value: String): Boolean = monthPattern.matches(value.trim())
 

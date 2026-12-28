@@ -41,6 +41,7 @@ import javax.inject.Singleton
 
 private val Context.secureStore by preferencesDataStore("everybuy_secure")
 private val blobKey = stringPreferencesKey("cookie_blob")
+private val authSnapshotKey = stringPreferencesKey("auth_snapshot")
 private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
 
 @Serializable data class SignInRequest(val email: String, val password: String)
@@ -211,8 +212,7 @@ class EncryptedCookieJar @Inject constructor(@ApplicationContext private val con
     private data class CookieEntry(val originKey: String, val cookie: Cookie)
     private val cookies = mutableListOf<CookieEntry>()
     private val lock = Any()
-
-    init { synchronized(lock) { cookies.addAll(readCookies()) } }
+    private var cookiesLoaded = false
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>): Unit = synchronized(lock) {
         val originKey = originKey(url)
         this.cookies.removeAll { old -> old.originKey == originKey && cookies.any { it.name == old.cookie.name && it.domain == old.cookie.domain && it.path == old.cookie.path } }
@@ -220,12 +220,30 @@ class EncryptedCookieJar @Inject constructor(@ApplicationContext private val con
         persist()
     }
     override fun loadForRequest(url: HttpUrl): List<Cookie> = synchronized(lock) {
+        if (!cookiesLoaded) {
+            cookies.addAll(readCookies())
+            cookiesLoaded = true
+        }
         cookies.removeAll { it.cookie.expiresAt <= System.currentTimeMillis() }
         persist()
         val originKey = originKey(url)
         cookies.filter { it.originKey == originKey && it.cookie.matches(url) }.map { it.cookie }
     }
     fun clear() = synchronized(lock) { cookies.clear(); persist() }
+    fun readAuthSnapshot(): Pair<AuthUser, StaffProfile>? = runBlocking {
+        val value = context.secureStore.data.first()[authSnapshotKey] ?: return@runBlocking null
+        runCatching {
+            val bytes = value.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+            json.decodeFromString<LocalAuthSnapshot>(String(decrypt(bytes))).let { it.user to it.staff }
+        }.getOrNull()
+    }
+    suspend fun writeAuthSnapshot(user: AuthUser, staff: StaffProfile?) {
+        if (staff == null) context.secureStore.edit { it.remove(authSnapshotKey) }
+        else {
+            val bytes = encrypt(json.encodeToString(LocalAuthSnapshot(user, staff)).toByteArray())
+            context.secureStore.edit { it[authSnapshotKey] = bytes.joinToString("") { b -> "%02x".format(b) } }
+        }
+    }
 
     private fun persist() = runBlocking {
         val payload = json.encodeToString(cookies.filter { it.cookie.expiresAt > System.currentTimeMillis() }.map { entry ->
@@ -258,6 +276,7 @@ class EncryptedCookieJar @Inject constructor(@ApplicationContext private val con
 }
 
 @Serializable private data class StoredCookie(val originKey: String = "", val name: String, val value: String, val domain: String, val path: String, val expiresAt: Long, val secure: Boolean, val httpOnly: Boolean, val hostOnly: Boolean)
+@Serializable private data class LocalAuthSnapshot(val user: AuthUser, val staff: StaffProfile)
 
 class OriginInterceptor : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response = chain.proceed(chain.request().newBuilder().header("Origin", "everybuy://app").header("Accept", "application/json").build())
@@ -304,6 +323,7 @@ object NetworkModule {
 
 sealed interface AuthState {
     data object Loading : AuthState
+    data object SigningIn : AuthState
     data object SignedOut : AuthState
     data class SignedIn(val user: AuthUser, val staff: StaffProfile) : AuthState
     data class Error(val message: String, val retrySession: Boolean = false, val twoFactor: Boolean = false) : AuthState
@@ -312,23 +332,34 @@ sealed interface AuthState {
 }
 
 @Singleton class AuthRepository @Inject constructor(private val api: AuthApi, private val meApi: MeApi, private val jar: EncryptedCookieJar) {
+    fun localStartupState(): AuthState = jar.readAuthSnapshot()?.let { (user, staff) -> AuthState.SignedIn(user, staff) } ?: AuthState.SignedOut
     suspend fun restore(): AuthState = try {
         val payload = api.getSession()
-        if (payload == null || payload is kotlinx.serialization.json.JsonNull) { jar.clear(); AuthState.SignedOut }
-        else { val parsed = json.decodeFromJsonElement(SessionPayload.serializer(), payload); resolveStaff(parsed.user) }
+        if (payload == null || payload is kotlinx.serialization.json.JsonNull) { jar.clear(); jar.writeAuthSnapshot(AuthUser(), null); AuthState.SignedOut }
+        else { val parsed = json.decodeFromJsonElement(SessionPayload.serializer(), payload); resolveStaff(parsed.user).also { result ->
+            when (result) {
+                is AuthState.SignedIn -> jar.writeAuthSnapshot(result.user, result.staff)
+                AuthState.NoStaffAccess -> jar.writeAuthSnapshot(AuthUser(), null)
+                else -> Unit
+            }
+        } }
     } catch (e: java.io.IOException) { AuthState.Error("Can’t connect. Your saved session is still available to retry.", retrySession = true) }
       catch (e: retrofit2.HttpException) { AuthState.Error("We couldn’t check your sign-in. Try again later.", retrySession = true) }
       catch (e: kotlinx.coroutines.CancellationException) { throw e }
       catch (e: Exception) { AuthState.Error("Couldn’t read the session response. Retry to continue.", retrySession = true) }
     suspend fun signIn(email: String, password: String): AuthState = try {
         val result = api.signIn(SignInRequest(email.trim(), password))
-        if (result.twoFactorRedirect) AuthState.TwoFactor else result.user?.let { resolveStaff(it) } ?: AuthState.Error("The server returned an incomplete sign-in response.")
+        if (result.twoFactorRedirect) AuthState.TwoFactor else (result.user?.let { resolveStaff(it) } ?: AuthState.Error("The server returned an incomplete sign-in response.")).also {
+            if (it is AuthState.SignedIn) jar.writeAuthSnapshot(it.user, it.staff)
+        }
     } catch (e: retrofit2.HttpException) { AuthState.Error("Couldn’t sign in. Check your details and try again.") }
       catch (e: java.io.IOException) { AuthState.Error("Can’t connect. Check your internet and try again.") }
       catch (e: kotlinx.coroutines.CancellationException) { throw e }
     suspend fun verifyTotp(code: String): AuthState = try {
         val result = api.verifyTotp(CodeRequest(code.trim()))
-        result.user?.let { resolveStaff(it) } ?: AuthState.Error("The server returned an incomplete verification response.")
+        (result.user?.let { resolveStaff(it) } ?: AuthState.Error("The server returned an incomplete verification response.")).also {
+            if (it is AuthState.SignedIn) jar.writeAuthSnapshot(it.user, it.staff)
+        }
     } catch (e: retrofit2.HttpException) { AuthState.Error("Couldn’t verify that code. Check it and try again.", twoFactor = true) }
       catch (e: java.io.IOException) { AuthState.Error("Can’t connect. Check your internet and try again.", twoFactor = true) }
       catch (e: kotlinx.coroutines.CancellationException) { throw e }
@@ -337,8 +368,8 @@ sealed interface AuthState {
         if (!staff.active) AuthState.NoStaffAccess else AuthState.SignedIn(user, staff)
     } catch (e: retrofit2.HttpException) {
         when (e.code()) {
-            401 -> { jar.clear(); AuthState.SignedOut }
-            403 -> AuthState.NoStaffAccess
+            401 -> { jar.clear(); jar.writeAuthSnapshot(AuthUser(), null); AuthState.SignedOut }
+            403 -> { jar.writeAuthSnapshot(AuthUser(), null); AuthState.NoStaffAccess }
             else -> AuthState.Error("Couldn’t check your account. Try again.", retrySession = true)
         }
     } catch (e: java.io.IOException) {
@@ -347,7 +378,7 @@ sealed interface AuthState {
       catch (e: Exception) { AuthState.Error("Couldn’t check your shop access. Try again.", retrySession = true) }
     suspend fun signOut() {
         try { api.signOut() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
-        finally { jar.clear() }
+        finally { jar.clear(); jar.writeAuthSnapshot(AuthUser(), null) }
     }
 
     /** Better Auth always answers 200 so callers must not reveal whether the account exists. */

@@ -8,7 +8,9 @@ import java.time.format.DateTimeFormatter
 import java.util.Currency
 import java.util.Locale
 
-private val nairaFormatter: NumberFormat = NumberFormat.getCurrencyInstance(Locale("en", "NG")).apply {
+private val nigerianLocale: Locale = Locale.forLanguageTag("en-NG")
+
+private val nairaFormatter: NumberFormat = NumberFormat.getCurrencyInstance(nigerianLocale).apply {
     currency = Currency.getInstance("NGN")
     minimumFractionDigits = 0
     maximumFractionDigits = 2
@@ -19,9 +21,9 @@ fun formatNaira(amount: String): String = runCatching {
 }.getOrDefault("₦$amount")
 
 fun formatLagosDateTime(isoDateTime: String): String = runCatching {
-    DateTimeFormatter.ofPattern("d MMM, h:mm a", Locale("en", "NG")).withZone(ZoneId.of("Africa/Lagos")).format(Instant.parse(isoDateTime))
+    DateTimeFormatter.ofPattern("d MMM, h:mm a", nigerianLocale).withZone(ZoneId.of("Africa/Lagos")).format(Instant.parse(isoDateTime))
 }.getOrDefault(isoDateTime)
 
 fun formatLagosDate(isoDateTime: String): String = runCatching {
-    DateTimeFormatter.ofPattern("d MMM yyyy", Locale("en", "NG")).withZone(ZoneId.of("Africa/Lagos")).format(Instant.parse(isoDateTime))
+    DateTimeFormatter.ofPattern("d MMM yyyy", nigerianLocale).withZone(ZoneId.of("Africa/Lagos")).format(Instant.parse(isoDateTime))
 }.getOrDefault(isoDateTime)

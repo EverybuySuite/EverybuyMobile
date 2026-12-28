@@ -41,7 +41,8 @@ import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -260,7 +261,7 @@ fun UpdatePromptSheet(
     } ?: return
 
     val sheetState = rememberBottomSheetState(initialValue = SheetValue.Expanded)
-    val maxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.88f
+    val maxHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } * 0.88f
 
     GlassModalBottomSheet(
         onDismissRequest = {

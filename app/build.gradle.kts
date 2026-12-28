@@ -1,13 +1,21 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
-    alias(libs.plugins.kotlin.kapt)
+    alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
 }
 
-val productionApiBaseUrl = "https://api.everybuy.loixrang.com/api/v1/"
+val localProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.isFile) f.inputStream().use(::load)
+}
+
+val apiBaseUrl = System.getenv("EVERYBUY_API_BASE_URL")
+    ?: localProps.getProperty("EVERYBUY_API_BASE_URL")
+    ?: ""
 val versionCodeProperty = providers.gradleProperty("everybuy.versionCode").orNull
 val appVersionCode = versionCodeProperty?.toIntOrNull()
     ?: if (versionCodeProperty == null) 1 else error("everybuy.versionCode must be an integer")
@@ -18,10 +26,21 @@ require(appVersionCode in 1..2_100_000_000) {
 }
 require(appVersionName.isNotBlank()) { "everybuy.versionName must not be empty" }
 
-val releaseStoreFile = providers.environmentVariable("EVERYBUY_STORE_FILE").orNull
-val releaseStorePassword = providers.environmentVariable("EVERYBUY_STORE_PASSWORD").orNull
-val releaseKeyAlias = providers.environmentVariable("EVERYBUY_KEY_ALIAS").orNull
-val releaseKeyPassword = providers.environmentVariable("EVERYBUY_KEY_PASSWORD").orNull
+val keystoreProperties = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.isFile) {
+        file.inputStream().use { load(it) }
+    }
+}
+
+fun signingProp(name: String): String? =
+    providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() }
+        ?: keystoreProperties.getProperty(name)?.takeIf { it.isNotBlank() }
+
+val releaseStoreFile = signingProp("EVERYBUY_STORE_FILE")
+val releaseStorePassword = signingProp("EVERYBUY_STORE_PASSWORD")
+val releaseKeyAlias = signingProp("EVERYBUY_KEY_ALIAS")
+val releaseKeyPassword = signingProp("EVERYBUY_KEY_PASSWORD")
 val releaseSigningConfigured = listOf(
     releaseStoreFile,
     releaseStorePassword,
@@ -29,6 +48,7 @@ val releaseSigningConfigured = listOf(
     releaseKeyPassword,
 ).all { !it.isNullOrBlank() }
 val validateReleaseSigning = tasks.register("validateReleaseSigning") {
+    description = "Validates that required release signing environment variables and keystore file are configured."
     doLast {
         val missing = buildList {
             if (releaseStoreFile.isNullOrBlank()) add("EVERYBUY_STORE_FILE")
@@ -36,6 +56,7 @@ val validateReleaseSigning = tasks.register("validateReleaseSigning") {
             if (releaseStorePassword.isNullOrBlank()) add("EVERYBUY_STORE_PASSWORD")
             if (releaseKeyAlias.isNullOrBlank()) add("EVERYBUY_KEY_ALIAS")
             if (releaseKeyPassword.isNullOrBlank()) add("EVERYBUY_KEY_PASSWORD")
+            if (apiBaseUrl.isBlank()) add("EVERYBUY_API_BASE_URL")
         }
         check(missing.isEmpty()) {
             "Release signing is not configured (${missing.joinToString()}). " +
@@ -51,6 +72,7 @@ tasks.configureEach {
 android {
     namespace = "com.everybuy.mobile"
     compileSdk = 37
+    compileSdkMinor = 2
     buildToolsVersion = "36.0.0"
 
     defaultConfig {
@@ -60,7 +82,7 @@ android {
         versionCode = appVersionCode
         versionName = appVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("String", "API_BASE_URL", "\"$productionApiBaseUrl\"")
+        buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
     }
 
     signingConfigs {
@@ -87,6 +109,7 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             isMinifyEnabled = false
+            buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
         }
         release {
             isMinifyEnabled = true
@@ -95,6 +118,7 @@ android {
                 signingConfig = signingConfigs.getByName("release")
             }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
         }
     }
 
@@ -142,11 +166,13 @@ dependencies {
     implementation(libs.androidx.compose.material3.adaptive.navigation)
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.haze)
-    implementation(libs.haze.materials)
+    implementation(libs.haze.blur)
+    implementation(libs.haze.blur.materials)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     implementation(libs.hilt.android)
-    kapt(libs.hilt.compiler)
+    ksp(libs.hilt.compiler)
+    ksp(libs.kotlin.metadata.jvm)
     implementation(libs.androidx.hilt.navigation.compose)
 
     implementation(libs.retrofit)
@@ -161,5 +187,4 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
-    androidTestImplementation(platform(libs.androidx.compose.bom))
 }

@@ -112,7 +112,7 @@ class GitHubReleaseClient @Inject constructor() {
         try {
             downloadClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    val bodyMessage = response.body?.string().orEmpty()
+                    val bodyMessage = response.body.string()
                     return@withContext DownloadOutcome.Failure(
                         classifyHttpError(
                             code = response.code,
@@ -124,7 +124,6 @@ class GitHubReleaseClient @Inject constructor() {
                     )
                 }
                 val body = response.body
-                    ?: return@withContext DownloadOutcome.Failure("GitHub returned an empty file.")
                 val totalBytes = if (body.contentLength() > 0L) body.contentLength() else expectedSize
                 var downloaded = 0L
                 val buffer = ByteArray(16 * 1024)
@@ -198,7 +197,7 @@ class GitHubReleaseClient @Inject constructor() {
                 return FetchReleasesOutcome.NotModified
             }
             if (!response.isSuccessful) {
-                val body = response.body?.string().orEmpty()
+                val body = response.body.string()
                 val classified = classifyHttpError(
                     code = response.code,
                     rateLimitRemaining = response.header("X-RateLimit-Remaining"),
@@ -209,7 +208,7 @@ class GitHubReleaseClient @Inject constructor() {
                 if (logDebug) logResponse(response, classified.githubMessage)
                 return FetchReleasesOutcome.Failure(classified.message, isRateLimited = classified.isRateLimited)
             }
-            val raw = response.body?.string().orEmpty()
+            val raw = response.body.string()
             if (logDebug) logResponse(response, null)
             if (raw.isBlank()) return FetchReleasesOutcome.Failure("GitHub returned an empty releases response.")
             return try {

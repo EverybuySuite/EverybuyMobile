@@ -43,12 +43,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.hazeBlur
+import dev.chrisbanes.haze.blur.materials.HazeMaterials
 import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
-import dev.chrisbanes.haze.materials.HazeMaterials
 
 /** Haze state shared by the app chrome and the currently visible screen. */
 val LocalAppHazeState = compositionLocalOf<HazeState?> { null }
@@ -90,11 +90,12 @@ fun ReportShellRefreshing(isRefreshing: Boolean) {
     }
 }
 
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
-fun rememberGlassStyle(): HazeStyle = HazeMaterials.ultraThick(
+fun rememberGlassStyle(): HazeBlurStyle = HazeMaterials.ultraThick(
     MaterialTheme.colorScheme.surface,
-)
+).then {
+    blurEnabled(hazeBlurEnabled())
+}
 
 /**
  * Shared bottom navigation bar with zero inter-item gaps so five equal-width items leave
@@ -149,11 +150,13 @@ fun BottomNavigationLabel(
  * A blurred, high-opacity glass surface. Blur is a subtle enhancement only; the tint stays
  * opaque enough that readability holds when blur is disabled, unsupported or skipped by the OEM.
  */
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 fun Modifier.glass(state: HazeState?): Modifier {
     if (state == null) return this
-    return this.hazeEffect(state = state, style = rememberGlassStyle())
+    return this.hazeBlur(
+        input = HazeInput.Sources(state = state),
+        style = rememberGlassStyle(),
+    )
 }
 
 /** Blur enabled only where the platform can do it efficiently (API 31+). */
@@ -169,8 +172,8 @@ fun listBottomPadding(extra: Dp = 24.dp): Dp {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EverybuyScreen(
-    subtitle: String? = null,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
     isRefreshing: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
     floatingActionButton: (@Composable () -> Unit)? = null,

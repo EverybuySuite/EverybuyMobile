@@ -9,6 +9,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -26,6 +28,16 @@ private val Context.themeStore by preferencesDataStore(
     name = "everybuy_preferences",
     produceMigrations = { listOf(LegacyAmoledThemeMigration) },
 )
+
+internal fun readThemePreferenceValues(context: Context): ThemePreferenceValues = runBlocking {
+    context.themeStore.data.first().let { prefs ->
+        themePreferenceValues(
+            themeValue = prefs[THEME_KEY],
+            materialColors = prefs[MATERIAL_COLORS_KEY],
+            amoledDarkMode = prefs[AMOLED_DARK_MODE_KEY],
+        )
+    }
+}
 
 internal data class ThemePreferenceValues(
     val theme: AppTheme,
@@ -74,6 +86,7 @@ private object LegacyAmoledThemeMigration : DataMigration<Preferences> {
 
 @Singleton class ThemePreferences @Inject constructor(@ApplicationContext context: Context) {
     private val store = context.themeStore
+    internal val initialValues = readThemePreferenceValues(context)
     private val values = store.data.map { prefs ->
         themePreferenceValues(
             themeValue = prefs[THEME_KEY],

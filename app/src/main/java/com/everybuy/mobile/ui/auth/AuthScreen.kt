@@ -37,7 +37,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -45,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.toPath
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -59,7 +60,6 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.luminance
@@ -68,6 +68,7 @@ import com.everybuy.mobile.R
 import com.everybuy.mobile.data.AuthState
 import com.everybuy.mobile.navigation.AuthenticatedApp
 import com.everybuy.mobile.ui.components.VerticalSpacer
+import com.everybuy.mobile.ui.components.ExpressiveLoadingIndicator
 import com.everybuy.mobile.ui.theme.systemAnimationsEnabled
 
 @Composable
@@ -128,36 +129,12 @@ private fun AuthFlow(
     signOut: () -> Unit,
 ) {
     when (state) {
-        AuthState.Loading -> ConnectingScreen(
-            isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f,
-        )
         else -> SignInScreen(
             state = state,
             signIn = signIn,
             verifyTotp = verifyTotp,
             retrySession = retrySession,
             signOut = signOut,
-        )
-    }
-}
-
-@Composable
-private fun ConnectingScreen(
-    isDark: Boolean = androidx.compose.foundation.isSystemInDarkTheme(),
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                if (isDark) androidx.compose.ui.graphics.Color.Black
-                else androidx.compose.ui.graphics.Color.White,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        androidx.compose.foundation.Image(
-            painter = androidx.compose.ui.res.painterResource(R.drawable.ic_splash_icon),
-            contentDescription = null,
-            modifier = Modifier.size(108.dp),
         )
     }
 }
@@ -223,12 +200,12 @@ private fun SignInScreen(
         return
     }
     val colors = MaterialTheme.colorScheme
-    AuthScreenLayout(showConnectionStatus = true) {
+    AuthScreenLayout {
         AuthBrandHeader()
         VerticalSpacer(24.dp)
         AuthFormCard {
                     when (state) {
-                        AuthState.SignedOut, is AuthState.Error -> {
+                        AuthState.Loading, AuthState.SigningIn, AuthState.SignedOut, is AuthState.Error -> {
                             val error = state as? AuthState.Error
                             if (error?.retrySession == true) {
                                 Text(error.message, color = colors.error, style = MaterialTheme.typography.bodyMedium)
@@ -266,24 +243,30 @@ private fun SignInScreen(
                                     singleLine = true,
                                     shape = MaterialTheme.shapes.large,
                                 )
-                                OutlinedTextField(
+                                SecurePasswordField(
                                     value = password,
                                     onValueChange = { password = it },
-                                    modifier = Modifier.fillMaxWidth().keyboardScrollIntoView(),
                                     label = { Text(stringResource(R.string.auth_password)) },
-                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth().keyboardScrollIntoView(),
                                     shape = MaterialTheme.shapes.large,
-                                    visualTransformation = PasswordVisualTransformation(),
                                 )
                                 Button(
                                     onClick = { signIn(email, password) },
                                     modifier = Modifier.fillMaxWidth(),
-                                    enabled = email.isNotBlank() && password.isNotBlank(),
+                                    enabled = state != AuthState.Loading && state != AuthState.SigningIn && email.isNotBlank() && password.isNotBlank(),
                                     colors = ButtonDefaults.buttonColors(
                                         disabledContainerColor = colors.surfaceContainerHigh,
                                         disabledContentColor = colors.onSurfaceVariant,
                                     ),
-                                ) { Text(stringResource(R.string.auth_sign_in)) }
+                                ) {
+                                    if (state == AuthState.SigningIn) {
+                                        CompositionLocalProvider(LocalContentColor provides colors.onSurfaceVariant) {
+                                            ExpressiveLoadingIndicator(Modifier.size(22.dp))
+                                        }
+                                    } else {
+                                        Text(stringResource(R.string.auth_sign_in))
+                                    }
+                                }
                                 TextButton(
                                     onClick = { showForgot = true },
                                     modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -323,7 +306,7 @@ private fun SignInScreen(
                                 Text(stringResource(R.string.auth_sign_out))
                             }
                         }
-                        AuthState.Loading, is AuthState.SignedIn -> Unit
+                        is AuthState.SignedIn -> Unit
                     }
         }
     }
@@ -331,7 +314,6 @@ private fun SignInScreen(
 
 @Composable
 internal fun AuthScreenLayout(
-    showConnectionStatus: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -351,7 +333,6 @@ internal fun AuthScreenLayout(
             verticalArrangement = Arrangement.Center,
             content = {
                 content()
-                if (showConnectionStatus) AuthConnectionStatus()
             },
         )
     }
@@ -394,23 +375,6 @@ internal fun AuthFormCard(content: @Composable ColumnScope.() -> Unit) {
             Modifier.fillMaxWidth().padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             content = content,
-        )
-    }
-}
-
-@Composable
-private fun AuthConnectionStatus() {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        Modifier.padding(top = 20.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Icon(Icons.Rounded.Lock, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(16.dp))
-        Text(
-            text = stringResource(R.string.splash_connecting),
-            style = MaterialTheme.typography.labelMedium,
-            color = colors.onSurfaceVariant,
         )
     }
 }

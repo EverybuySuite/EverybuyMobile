@@ -1,13 +1,10 @@
 package com.everybuy.mobile.navigation
 
 import androidx.compose.animation.AnimatedContentTransitionScope
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -69,7 +66,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavType
@@ -98,7 +95,6 @@ import com.everybuy.mobile.ui.components.ShellRefreshReporter
 import com.everybuy.mobile.ui.theme.rememberSystemAnimationsEnabled
 import com.everybuy.mobile.ui.theme.systemAnimationsEnabled
 import com.everybuy.mobile.ui.components.glass
-import com.everybuy.mobile.ui.components.hazeBlurEnabled
 import com.everybuy.mobile.ui.customers.CustomerDetailScreen
 import com.everybuy.mobile.ui.customers.CustomerFormScreen
 import com.everybuy.mobile.ui.customers.CustomersScreen
@@ -204,13 +200,16 @@ fun AuthenticatedApp(
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
     val destination = backStack?.destination
-    val showChrome = destination?.route in mainRoutes
-    val windowSizeClass = currentWindowAdaptiveInfo().windowSizeClass
+    // Navigation Compose can report a null entry during its first composition. The
+    // authenticated graph starts at Inventory, so reserve and render that chrome now.
+    val currentRoute = destination?.route ?: "inventory"
+    val showChrome = currentRoute in mainRoutes
+    val windowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass
     val widthAtLeastMedium = windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
     val widthAtLeastExpanded = windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
     val useRail = showChrome && widthAtLeastMedium
     val shellTitle = screenTitleFor(destination?.route)
-    val hazeState = rememberHazeState(blurEnabled = hazeBlurEnabled())
+    val hazeState = rememberHazeState()
     var moreSheetOpen by rememberSaveable { mutableStateOf(false) }
     val updateViewModel: UpdateViewModel = hiltViewModel()
     val updateState by updateViewModel.state.collectAsState()
@@ -237,11 +236,7 @@ fun AuthenticatedApp(
     }
     val animationsEnabled = rememberSystemAnimationsEnabled()
     val chromeDurationMs = if (animationsEnabled) SETTINGS_SHARED_AXIS_DURATION_MS else REDUCED_MOTION_DURATION_MS
-    val bottomChromeHeight by animateDpAsState(
-        targetValue = if (showChrome && !useRail) 80.dp else 0.dp,
-        animationSpec = tween(chromeDurationMs, easing = SharedAxisEasing),
-        label = "bottomChromeHeight",
-    )
+    val bottomChromeHeight = if (showChrome && !useRail) 80.dp else 0.dp
     CompositionLocalProvider(
         LocalAppHazeState provides hazeState,
         LocalBottomChromeHeight provides bottomChromeHeight,
@@ -292,25 +287,13 @@ fun AuthenticatedApp(
                         updateState = updateState,
                         updateViewModel = updateViewModel,
                     )
-                    if (destination != null) {
-                        Crossfade(
-                            targetState = destination.route,
-                            animationSpec = tween(chromeDurationMs, easing = SharedAxisEasing),
-                            modifier = Modifier.align(Alignment.TopCenter),
-                            label = "shellHeaderRail",
-                        ) { route ->
-                            ShellHeader(
-                                title = screenTitleFor(route),
-                                onBack = if (route !in mainRoutes) {
-                                    { navController.popBackStack() }
-                                } else {
-                                    null
-                                },
-                                refreshing = shellRefreshing,
-                                onProfile = { navController.navigate("settings") },
-                            )
-                        }
-                    }
+                    ShellHeader(
+                        title = screenTitleFor(currentRoute),
+                        onBack = if (currentRoute !in mainRoutes) {{ navController.popBackStack() }} else null,
+                        refreshing = shellRefreshing,
+                        onProfile = { navController.navigate("settings") },
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
                 }
             }
         } else {
@@ -331,34 +314,15 @@ fun AuthenticatedApp(
                     updateState = updateState,
                     updateViewModel = updateViewModel,
                 )
-                if (destination != null) {
-                    Crossfade(
-                        targetState = destination.route,
-                        animationSpec = tween(chromeDurationMs, easing = SharedAxisEasing),
-                        modifier = Modifier.align(Alignment.TopCenter),
-                        label = "shellHeader",
-                    ) { route ->
-                        ShellHeader(
-                            title = screenTitleFor(route),
-                            onBack = if (route !in mainRoutes) {
-                                { navController.popBackStack() }
-                            } else {
-                                null
-                            },
-                            refreshing = shellRefreshing,
-                            onProfile = { navController.navigate("settings") },
-                        )
-                    }
-                }
-                AnimatedVisibility(
-                    visible = showChrome,
-                    enter = fadeIn(tween(chromeDurationMs, easing = SharedAxisEasing)),
-                    exit = fadeOut(tween(chromeDurationMs, easing = SharedAxisEasing)),
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth(),
-                ) {
-                    Box(Modifier.fillMaxWidth()) {
+                ShellHeader(
+                    title = screenTitleFor(currentRoute),
+                    onBack = if (currentRoute !in mainRoutes) {{ navController.popBackStack() }} else null,
+                    refreshing = shellRefreshing,
+                    onProfile = { navController.navigate("settings") },
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+                if (showChrome) {
+                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
                         Box(
                             Modifier
                                 .matchParentSize()
@@ -531,7 +495,10 @@ private fun ShellHeader(
                     Icon(Icons.Rounded.AccountCircle, contentDescription = stringResource(R.string.action_open_settings))
                 }
             },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                scrolledContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+            ),
             windowInsets = WindowInsets(0),
             modifier = Modifier
                 .fillMaxWidth()
