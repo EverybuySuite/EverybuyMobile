@@ -155,6 +155,8 @@ jobs:
           validate-wrappers: true
 
       - name: Test debug API config used by both variants
+        env:
+          EVERYBUY_API_BASE_URL: ${{ secrets.API_BASE_URL }}
         run: ./gradlew --no-daemon --stacktrace testDebugUnitTest
 
       - name: Decode and verify the release keystore
