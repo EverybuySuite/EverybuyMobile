@@ -1,3 +1,4 @@
+import java.net.URI
 import java.util.Properties
 
 plugins {
@@ -82,6 +83,7 @@ android {
         versionCode = appVersionCode
         versionName = appVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders["inviteHost"] = URI(apiBaseUrl).host ?: "invalid.invalid"
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
     }
 

@@ -52,18 +52,22 @@ private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
 @Serializable data class SignInPayload(val redirect: Boolean = false, val token: String? = null, val user: AuthUser? = null, val twoFactorRedirect: Boolean = false)
 @Serializable data class StaffProfile(val userId: String, val staffId: String, val name: String, val email: String, val role: String, val active: Boolean)
 
+const val APP_ORIGIN = "everybuy://app"
+
 interface AuthApi {
+    @retrofit2.http.POST("auth/send-verification-email")
+    suspend fun sendVerification(@retrofit2.http.Body body: JsonObject): JsonObject
     @retrofit2.http.POST("auth/sign-in/email") suspend fun signIn(@retrofit2.http.Body body: SignInRequest): SignInPayload
     @retrofit2.http.GET("auth/get-session") suspend fun getSession(): JsonElement?
     @retrofit2.http.POST("auth/sign-out") suspend fun signOut(): JsonElement
     @retrofit2.http.POST("auth/two-factor/verify-totp") suspend fun verifyTotp(@retrofit2.http.Body body: CodeRequest): SignInPayload
     @retrofit2.http.POST("auth/request-password-reset") suspend fun requestPasswordReset(@retrofit2.http.Body body: JsonObject): JsonObject
     @retrofit2.http.POST("auth/reset-password") suspend fun resetPassword(@retrofit2.http.Body body: JsonObject): JsonObject
-    @retrofit2.http.GET("staff/invite/preview") suspend fun invitePreview(@retrofit2.http.Query("token") token: String): InvitePreviewDto
-    @retrofit2.http.POST("staff/invite/accept") suspend fun acceptInvite(@retrofit2.http.Body body: JsonObject): JsonObject
+    @retrofit2.http.GET("auth/organization/get-invitation") suspend fun invitePreview(@retrofit2.http.Query("id") invitationId: String): InvitePreviewDto
+    @retrofit2.http.POST("auth/organization/accept-invitation") suspend fun acceptInvite(@retrofit2.http.Body body: JsonObject): JsonObject
 }
 
-@Serializable data class InvitePreviewDto(val name: String = "", val email: String = "", val expiresAt: String = "")
+@Serializable data class InvitePreviewDto(val organizationName: String, val email: String)
 
 data class PasswordResetInput(val email: String, val redirectTo: String) {
     fun toJson(): JsonObject = buildJsonObject {
@@ -79,11 +83,16 @@ data class ResetPasswordInput(val token: String, val newPassword: String) {
     }
 }
 
-data class AcceptInviteInput(val token: String, val password: String) {
-    fun toJson(): JsonObject = buildJsonObject {
-        put("token", JsonPrimitive(token))
-        put("password", JsonPrimitive(password))
-    }
+data class AcceptInviteInput(val invitationId: String) {
+    fun toJson() = buildJsonObject { put("invitationId", JsonPrimitive(invitationId)) }
+}
+
+internal suspend fun AuthApi.resendVerification(email: String) {
+    val response = sendVerification(buildJsonObject {
+        put("email", JsonPrimitive(email.trim()))
+        put("callbackURL", JsonPrimitive(APP_ORIGIN))
+    })
+    check(response["status"] == JsonPrimitive(true))
 }
 
 @Serializable data class ProductDto(
@@ -188,7 +197,7 @@ interface ReportsApi {
     @retrofit2.http.GET("reports/monthly") suspend fun monthly(@retrofit2.http.Query("month") month: String): MonthlyReportDto
     @retrofit2.http.GET("reports/profit") suspend fun profit(@retrofit2.http.Query("month") month: String): ProfitReportDto
 }
-interface MeApi { @retrofit2.http.GET("me") suspend fun me(): List<StaffProfile> }
+interface MeApi { @retrofit2.http.GET("me") suspend fun me(): JsonElement }
 
 @Serializable data class StockMovementDto(
     val id: String, val productId: String, val type: String, val changePacks: Int,
@@ -279,7 +288,7 @@ class EncryptedCookieJar @Inject constructor(@ApplicationContext private val con
 @Serializable private data class LocalAuthSnapshot(val user: AuthUser, val staff: StaffProfile)
 
 class OriginInterceptor : Interceptor {
-    override fun intercept(chain: Interceptor.Chain): Response = chain.proceed(chain.request().newBuilder().header("Origin", "everybuy://app").header("Accept", "application/json").build())
+    override fun intercept(chain: Interceptor.Chain): Response = chain.proceed(chain.request().newBuilder().header("Origin", APP_ORIGIN).header("Accept", "application/json").build())
 }
 
 @Module @InstallIn(SingletonComponent::class)
@@ -364,7 +373,13 @@ sealed interface AuthState {
       catch (e: java.io.IOException) { AuthState.Error("Can’t connect. Check your internet and try again.", twoFactor = true) }
       catch (e: kotlinx.coroutines.CancellationException) { throw e }
     private suspend fun resolveStaff(user: AuthUser): AuthState = try {
-        val staff = meApi.me().firstOrNull() ?: return AuthState.NoStaffAccess
+        val profile = meApi.me()
+        // A global profile has no selected business until the M-04 picker resolves it.
+        if (profile is JsonObject && "businesses" in profile) {
+            jar.writeAuthSnapshot(AuthUser(), null)
+            return AuthState.NoStaffAccess
+        }
+        val staff = json.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(StaffProfile.serializer()), profile).firstOrNull() ?: return AuthState.NoStaffAccess
         if (!staff.active) AuthState.NoStaffAccess else AuthState.SignedIn(user, staff)
     } catch (e: retrofit2.HttpException) {
         when (e.code()) {
@@ -390,9 +405,11 @@ sealed interface AuthState {
         api.resetPassword(ResetPasswordInput(token, newPassword).toJson())
     }
 
-    suspend fun previewInvitation(token: String): InvitePreviewDto = api.invitePreview(token)
+    suspend fun previewInvitation(invitationId: String): InvitePreviewDto = api.invitePreview(invitationId)
 
-    suspend fun acceptInvitation(token: String, password: String) {
-        api.acceptInvite(AcceptInviteInput(token, password).toJson())
+    suspend fun resendVerification(email: String) = api.resendVerification(email)
+
+    suspend fun acceptInvitation(invitationId: String) {
+        api.acceptInvite(AcceptInviteInput(invitationId).toJson())
     }
 }

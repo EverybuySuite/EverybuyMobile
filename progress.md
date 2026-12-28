@@ -1,8 +1,8 @@
 # progress.md — Everybuy Mobile (Android) Multi-Tenant SaaS Migration Tracker
 **Last Updated:** 2026-12-28
-**Active Phase:** Blocked — Waiting on Backend `S-23`
-**Next Recommended Task:** M-01 (Do NOT start until `EverybuyServer` Task `S-23` is `completed`)
-**Dependency Gate:** HARD GATE: Backend (`EverybuyServer` `S-23` + finalized `docs/API_CONTRACT.md`) must be finished before starting `M-01`.
+**Active Phase:** Phase 1 — Open Auth, Onboarding and Business Session State
+**Next Recommended Task:** M-03
+**Dependency Gate:** S-23 completed. See ../everybuy-backend/docs/API_CONTRACT.md (frozen 2026-12-28).
 
 --------------------------------------------------------------------------------
 
@@ -18,10 +18,10 @@
 
 #### Summary Snapshot
 *   **Total Planned Tasks:** 11
-*   **Completed:** 0
+*   **Completed:** 2
 *   **Working:** 0
-*   **Blocked:** 1
-*   **Not Started:** 10
+*   **Blocked:** 0
+*   **Not Started:** 9
 *(Keep these counts accurate whenever you change a task's status.)*
 
 --------------------------------------------------------------------------------
@@ -29,8 +29,8 @@
 #### Phase 0 — Gate Check & API / Deep-Link Audit
 | ID | Feature / Task | Depends On | Status | Acceptance Criteria | Notes / Blockers |
 | -- | -------------- | ---------- | ------ | ------------------- | ---------------- |
-| M-01 | Verify backend `S-23` complete & inspect auth, API, manifest & navigation code | Server S-23 | blocked | Confirm `EverybuyServer` `S-23` is `completed` and obtain finalized `docs/API_CONTRACT.md`. Inspect `MainActivity.kt`, `AuthViewModel`, `AuthScreen.kt`, `AndroidManifest.xml`, API client/DTOs, repositories, ViewModels, Settings/profile sheet, and `CHANGELOG.md`. Map every existing endpoint to the finalized backend contract. | Waiting on backend `S-23` completion. |
-| M-02 | Verify deep links (`everybuy://app`, `everybuy://reset-password`, invites) & email-verification POST | M-01 | not started | Confirm `AndroidManifest.xml` intent filters route `everybuy://app`, `everybuy://reset-password`, email-verification, and invitation-acceptance deep links cleanly with no `Invalid redirectURL` / `Invalid origin` errors. Confirm verification resend fires the real backend POST (no fake success state). Keep raw auth strings mapped to clear user-friendly copy. Add unit tests for URLs & error mapping. | Tracks previously reported `Invalid origin: everybuy://app`, `Invalid redirectURL`, and email-verification POST items. |
+| M-01 | Verify backend `S-23` complete & inspect auth, API, manifest & navigation code | Server S-23 | completed | Confirm `EverybuyServer` `S-23` is `completed` and obtain finalized `docs/API_CONTRACT.md`. Inspect `MainActivity.kt`, `AuthViewModel`, `AuthScreen.kt`, `AndroidManifest.xml`, API client/DTOs, repositories, ViewModels, Settings/profile sheet, and `CHANGELOG.md`. Map every existing endpoint to the finalized backend contract. | S-23 verified. See [endpoint audit](docs/mobile-endpoint-audit.md). |
+| M-02 | Verify deep links (`everybuy://app`, `everybuy://reset-password`, invites) & email-verification POST | M-01 | completed | Confirm `AndroidManifest.xml` intent filters route `everybuy://app`, `everybuy://reset-password`, email-verification, and invitation-acceptance deep links cleanly with no `Invalid redirectURL` / `Invalid origin` errors. Confirm verification resend fires the real backend POST (no fake success state). Keep raw auth strings mapped to clear user-friendly copy. Add unit tests for URLs & error mapping. | Merged filters checked. Retrofit tested with intercepted responses. 142 tests passed, lint clean. Live email delivery and domain association unverified. |
 
 --------------------------------------------------------------------------------
 
@@ -64,7 +64,7 @@
 #### Blockers Log
 | Date | Task ID | Issue / Blocker | Needed Decision / Action | Resolution Status |
 | ---- | ------- | --------------- | ------------------------ | ----------------- |
-| — | — | None yet. | — | — |
+| 2026-12-28 | M-01 | Backend gate | Verified S-23 completion and frozen API contract in everybuy-backend. | Resolved |
 
 --------------------------------------------------------------------------------
 

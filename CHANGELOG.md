@@ -9,6 +9,12 @@ documented Git-history fallback and never includes unrelated **Unreleased** entr
 
 ## [Unreleased]
 
+### 2026-12-28 — Android authentication and deep links (M-01, M-02)
+- Verified the frozen S-23 contract and mapped Android requests in [the endpoint audit](docs/mobile-endpoint-audit.md).
+- Added verification resend from sign-in. Android posts the trimmed email and app callback, checks the response status and gives recovery guidance for rejected requests.
+- Routed app and password reset callbacks and configured HTTPS invitations. Invitation review and acceptance now use the signed-in Better Auth organization flow. Retired staff tokens cannot be redeemed.
+- Added tests for link parsing, payloads, error copy and intercepted Retrofit requests.
+
 ### Added
 - Native Everybuy Android client covering authentication (email/password, TOTP, session restore, password reset and invite deep links), inventory, stock movements and receiving, stocktakes, sales, customers, reports, expenses, audit and settings.
 - GitHub Actions release pipeline that tests, signs and publishes APKs plus release notes when a GitHub Release is published for a commit on the repository default branch.

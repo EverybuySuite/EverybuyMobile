@@ -15,6 +15,43 @@ import javax.inject.Inject
 const val PASSWORD_MIN = 12
 const val PASSWORD_MAX = 128
 
+internal fun authRequestError(status: Int, message: String? = null): String = when {
+    message?.contains("already verified", ignoreCase = true) == true ->
+        "Your email is already verified. Sign in to continue."
+    message?.contains("invalid origin", ignoreCase = true) == true ||
+        message?.contains("invalid redirect", ignoreCase = true) == true ||
+        message?.contains("invalid callback", ignoreCase = true) == true ->
+        "Everybuy couldn’t open the return link. Update the app or contact support."
+    status == 429 -> "Too many requests. Wait a moment and try again."
+    status == 403 -> "We couldn’t authorize this request. Update Everybuy or contact support."
+    status == 400 -> "Check your email address and try again. If this continues, contact support."
+    else -> "We couldn’t send the email. Try again shortly."
+}
+
+@HiltViewModel class VerificationViewModel @Inject constructor(private val repository: AuthRepository) : ViewModel() {
+    private val _state = MutableStateFlow(ForgotPasswordState())
+    val state = _state.asStateFlow()
+
+    fun resend(address: String) {
+        if (_state.value.sending) return
+        val email = address.trim()
+        val initial = ForgotPasswordState(email = email)
+        if (!emailPattern.matches(email)) {
+            _state.value = initial.copy(error = "Enter a valid email address.")
+            return
+        }
+        _state.value = initial.copy(sending = true)
+        viewModelScope.launch {
+            _state.value = try {
+                repository.resendVerification(email)
+                initial.copy(sentTo = email)
+            } catch (e: CancellationException) { throw e }
+            catch (e: retrofit2.HttpException) { initial.copy(error = authRequestError(e.code(), e.serverMessage())) }
+            catch (_: Exception) { initial.copy(error = "Check your connection and try again.") }
+        }
+    }
+}
+
 private val emailPattern = Regex("""^[^\s@]+@[^\s@]+\.[^\s@]+$""")
 
 data class ForgotPasswordState(
@@ -44,10 +81,7 @@ data class ForgotPasswordState(
             catch (e: retrofit2.HttpException) {
                 current.copy(
                     sending = false,
-                    error = when (e.code()) {
-                        429 -> "Too many reset requests. Wait a moment and try again."
-                        else -> if (e.code() >= 500) "We could not send the email. Try again shortly." else e.serverMessage() ?: "Unable to request a password reset."
-                    },
+                    error = authRequestError(e.code(), e.serverMessage()),
                 )
             }
             catch (_: java.io.IOException) { current.copy(sending = false, error = "Unable to connect. Check your connection and try again.") }
@@ -90,7 +124,7 @@ data class ResetPasswordState(
                     error = when (e.code()) {
                         400 -> "This reset link is invalid or has expired. Request a new one."
                         429 -> "Too many attempts. Wait a moment and try again."
-                        else -> if (e.code() >= 500) "We could not reset your password. Try again shortly." else e.serverMessage() ?: "Unable to reset the password."
+                        else -> if (e.code() >= 500) "We could not reset your password. Try again shortly." else "Unable to reset the password."
                     },
                 )
             }
@@ -104,8 +138,6 @@ sealed interface InviteAcceptState {
     data object Loading : InviteAcceptState
     data class Ready(
         val preview: InvitePreviewDto,
-        val password: String = "",
-        val confirmation: String = "",
         val accepting: Boolean = false,
         val error: String? = null,
     ) : InviteAcceptState
@@ -117,61 +149,52 @@ sealed interface InviteAcceptState {
 @HiltViewModel class InviteAcceptViewModel @Inject constructor(private val repository: AuthRepository) : ViewModel() {
     private val _state = MutableStateFlow<InviteAcceptState>(InviteAcceptState.Loading)
     val state = _state.asStateFlow()
-    private var loadedToken: String? = null
+    private var loadedId: String? = null
 
-    fun load(token: String) {
-        if (loadedToken == token && _state.value !is InviteAcceptState.Loading) return
-        loadedToken = token
+    fun load(invitationId: String) {
+        if (loadedId == invitationId && _state.value !is InviteAcceptState.Loading) return
+        loadedId = invitationId
         _state.value = InviteAcceptState.Loading
         viewModelScope.launch {
             _state.value = try {
-                InviteAcceptState.Ready(repository.previewInvitation(token))
+                InviteAcceptState.Ready(repository.previewInvitation(invitationId))
             } catch (e: CancellationException) { throw e }
             catch (e: retrofit2.HttpException) {
                 if (e.code() == 400) InviteAcceptState.Invalid("This invitation is no longer available. It may have expired, already been used, or been replaced. Ask an owner for a new invitation.")
-                else InviteAcceptState.Failed(e.serverMessage() ?: "The invitation could not be loaded. Try again.")
+                else InviteAcceptState.Failed("Check that you signed in with the invited email address and try again.")
             }
             catch (_: java.io.IOException) { InviteAcceptState.Failed("We could not reach Everybuy. Check your connection and try again.") }
-            catch (_: Exception) { InviteAcceptState.Failed("The invitation could not be loaded. Try again.") }
+            catch (_: Exception) { InviteAcceptState.Failed("Check that you signed in with the invited email address and try again.") }
         }
     }
 
     fun retry() {
-        val token = loadedToken ?: return
-        loadedToken = null
-        load(token)
+        val invitationId = loadedId ?: return
+        loadedId = null
+        load(invitationId)
     }
 
-    fun setPassword(value: String) = updateReady { it.copy(password = value, error = null) }
-    fun setConfirmation(value: String) = updateReady { it.copy(confirmation = value, error = null) }
-
-    fun accept(token: String) {
+    fun accept(invitationId: String) {
         val current = _state.value as? InviteAcceptState.Ready ?: return
         if (current.accepting) return
-        val validation = validateNewPassword(current.password, current.confirmation)
-        if (validation != null) { _state.value = current.copy(error = validation); return }
         _state.value = current.copy(accepting = true, error = null)
         viewModelScope.launch {
             _state.value = try {
-                repository.acceptInvitation(token, current.password)
+                repository.acceptInvitation(invitationId)
                 InviteAcceptState.Done(current.preview.email)
             } catch (e: CancellationException) { throw e }
             catch (e: retrofit2.HttpException) {
                 when (e.code()) {
                     400 -> InviteAcceptState.Invalid("This invitation is no longer available. It may have expired, already been used, or been replaced. Ask an owner for a new invitation.")
-                    409 -> current.copy(accepting = false, error = e.serverMessage() ?: "An account already exists for this email. Ask an owner for help.")
-                    else -> current.copy(accepting = false, error = e.serverMessage() ?: "Couldn’t set up the account. Try again.")
+                    409 -> current.copy(accepting = false, error = "This invitation is no longer available.")
+                    else -> current.copy(accepting = false, error = "Couldn’t accept the invitation. Try again.")
                 }
             }
             catch (_: java.io.IOException) { current.copy(accepting = false, error = "We could not reach Everybuy. Check your connection and try again.") }
-            catch (_: Exception) { current.copy(accepting = false, error = "Couldn’t set up the account. Try again.") }
+            catch (_: Exception) { current.copy(accepting = false, error = "Couldn’t accept the invitation. Try again.") }
         }
     }
 
-    private fun updateReady(transform: (InviteAcceptState.Ready) -> InviteAcceptState.Ready) {
-        val current = _state.value as? InviteAcceptState.Ready ?: return
-        _state.value = transform(current)
-    }
 }
 
 fun validateNewPassword(password: String, confirmation: String): String? {
