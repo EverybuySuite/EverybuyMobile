@@ -55,6 +55,9 @@ private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
 const val APP_ORIGIN = "everybuy://app"
 
 interface AuthApi {
+    @retrofit2.http.POST("auth/sign-up/email") suspend fun signUp(@retrofit2.http.Body body: JsonObject): JsonObject
+    @retrofit2.http.GET("auth/organization/list-user-invitations") suspend fun invitations(): List<UserInvitation>
+    @retrofit2.http.POST("businesses") suspend fun createBusiness(@retrofit2.http.Body body: JsonObject): JsonObject
     @retrofit2.http.POST("auth/send-verification-email")
     suspend fun sendVerification(@retrofit2.http.Body body: JsonObject): JsonObject
     @retrofit2.http.POST("auth/sign-in/email") suspend fun signIn(@retrofit2.http.Body body: SignInRequest): SignInPayload
@@ -216,8 +219,14 @@ interface StockApi {
 }
 interface SuppliersApi { @retrofit2.http.GET("suppliers") suspend fun suppliers(): List<SupplierDto> }
 
+interface AuthSessionStore {
+    fun readAuthSnapshot(): LocalAuthSnapshot?
+    suspend fun writeAuthSnapshot(snapshot: LocalAuthSnapshot?)
+    fun clear()
+}
+
 @Singleton
-class EncryptedCookieJar @Inject constructor(@ApplicationContext private val context: Context) : CookieJar {
+class EncryptedCookieJar @Inject constructor(@ApplicationContext private val context: Context) : CookieJar, AuthSessionStore {
     private data class CookieEntry(val originKey: String, val cookie: Cookie)
     private val cookies = mutableListOf<CookieEntry>()
     private val lock = Any()
@@ -238,18 +247,18 @@ class EncryptedCookieJar @Inject constructor(@ApplicationContext private val con
         val originKey = originKey(url)
         cookies.filter { it.originKey == originKey && it.cookie.matches(url) }.map { it.cookie }
     }
-    fun clear() = synchronized(lock) { cookies.clear(); persist() }
-    fun readAuthSnapshot(): Pair<AuthUser, StaffProfile>? = runBlocking {
+    override fun clear() { synchronized(lock) { cookiesLoaded = true; cookies.clear(); persist() } }
+    override fun readAuthSnapshot(): LocalAuthSnapshot? = runBlocking {
         val value = context.secureStore.data.first()[authSnapshotKey] ?: return@runBlocking null
         runCatching {
             val bytes = value.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
-            json.decodeFromString<LocalAuthSnapshot>(String(decrypt(bytes))).let { it.user to it.staff }
+            json.decodeFromString<LocalAuthSnapshot>(String(decrypt(bytes)))
         }.getOrNull()
     }
-    suspend fun writeAuthSnapshot(user: AuthUser, staff: StaffProfile?) {
-        if (staff == null) context.secureStore.edit { it.remove(authSnapshotKey) }
+    override suspend fun writeAuthSnapshot(snapshot: LocalAuthSnapshot?) {
+        if (snapshot == null) context.secureStore.edit { it.remove(authSnapshotKey) }
         else {
-            val bytes = encrypt(json.encodeToString(LocalAuthSnapshot(user, staff)).toByteArray())
+            val bytes = encrypt(json.encodeToString(snapshot).toByteArray())
             context.secureStore.edit { it[authSnapshotKey] = bytes.joinToString("") { b -> "%02x".format(b) } }
         }
     }
@@ -285,7 +294,24 @@ class EncryptedCookieJar @Inject constructor(@ApplicationContext private val con
 }
 
 @Serializable private data class StoredCookie(val originKey: String = "", val name: String, val value: String, val domain: String, val path: String, val expiresAt: Long, val secure: Boolean, val httpOnly: Boolean, val hostOnly: Boolean)
-@Serializable private data class LocalAuthSnapshot(val user: AuthUser, val staff: StaffProfile)
+@Serializable data class BusinessMembership(val id: String, val name: String, val role: String)
+@Serializable data class CreationCap(val ownedCount: Int = 0, val limit: Int = 2, val canCreateBusiness: Boolean = false)
+@Serializable data class AccountProfile(val businesses: List<BusinessMembership>, val creationCap: CreationCap)
+@Serializable data class UserInvitation(val id: String, val organizationName: String = "Business invitation", val status: String = "pending")
+@Serializable data class LocalAuthSnapshot(val user: AuthUser, val activeBusinessId: String? = null, val membership: BusinessMembership? = null)
+
+internal fun localAuthState(snapshot: LocalAuthSnapshot?): AuthState = snapshot?.startupState() ?: AuthState.SignedOut
+
+internal fun LocalAuthSnapshot.startupState(): AuthState = membership
+    ?.takeIf { it.id == activeBusinessId }
+    ?.let { AuthState.SignedIn(user, it) }
+    ?: AuthState.BusinessSelection(user)
+
+
+internal fun resolveMembership(user: AuthUser, cached: LocalAuthSnapshot?, profile: AccountProfile): AuthState {
+    val membership = profile.businesses.firstOrNull { it.id == cached?.activeBusinessId && cached.user.id == user.id }
+    return membership?.let { AuthState.SignedIn(user, it) } ?: AuthState.BusinessSelection(user, profile)
+}
 
 class OriginInterceptor : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response = chain.proceed(chain.request().newBuilder().header("Origin", APP_ORIGIN).header("Accept", "application/json").build())
@@ -293,6 +319,7 @@ class OriginInterceptor : Interceptor {
 
 @Module @InstallIn(SingletonComponent::class)
 object NetworkModule {
+    @Provides fun sessionStore(jar: EncryptedCookieJar): AuthSessionStore = jar
     @Provides @Singleton fun client(jar: EncryptedCookieJar): okhttp3.OkHttpClient {
         val builder = okhttp3.OkHttpClient.Builder()
             .cookieJar(jar)
@@ -334,66 +361,84 @@ sealed interface AuthState {
     data object Loading : AuthState
     data object SigningIn : AuthState
     data object SignedOut : AuthState
-    data class SignedIn(val user: AuthUser, val staff: StaffProfile) : AuthState
+    data class SignedIn(val user: AuthUser, val business: BusinessMembership) : AuthState {
+        // Compatibility adapter for existing screens; role comes only from /me membership.
+        val staff get() = StaffProfile(user.id, business.id, user.name, user.email, business.role, true)
+    }
+    data class BusinessSelection(val user: AuthUser, val profile: AccountProfile? = null, val error: String? = null) : AuthState
     data class Error(val message: String, val retrySession: Boolean = false, val twoFactor: Boolean = false) : AuthState
     data object TwoFactor : AuthState
     data object NoStaffAccess : AuthState
 }
 
-@Singleton class AuthRepository @Inject constructor(private val api: AuthApi, private val meApi: MeApi, private val jar: EncryptedCookieJar) {
-    fun localStartupState(): AuthState = jar.readAuthSnapshot()?.let { (user, staff) -> AuthState.SignedIn(user, staff) } ?: AuthState.SignedOut
+@Singleton class AuthRepository @Inject constructor(private val api: AuthApi, private val meApi: MeApi, private val jar: AuthSessionStore) {
+    private var snapshot: LocalAuthSnapshot? = null
+    fun localStartupState(): AuthState {
+        snapshot = runCatching { jar.readAuthSnapshot() }.getOrNull()
+        return localAuthState(snapshot)
+    }
+    private suspend fun save(value: LocalAuthSnapshot?) {
+        snapshot = value
+        jar.writeAuthSnapshot(value)
+    }
     suspend fun restore(): AuthState = try {
         val payload = api.getSession()
-        if (payload == null || payload is kotlinx.serialization.json.JsonNull) { jar.clear(); jar.writeAuthSnapshot(AuthUser(), null); AuthState.SignedOut }
-        else { val parsed = json.decodeFromJsonElement(SessionPayload.serializer(), payload); resolveStaff(parsed.user).also { result ->
-            when (result) {
-                is AuthState.SignedIn -> jar.writeAuthSnapshot(result.user, result.staff)
-                AuthState.NoStaffAccess -> jar.writeAuthSnapshot(AuthUser(), null)
-                else -> Unit
-            }
-        } }
-    } catch (e: java.io.IOException) { AuthState.Error("Can’t connect. Your saved session is still available to retry.", retrySession = true) }
-      catch (e: retrofit2.HttpException) { AuthState.Error("We couldn’t check your sign-in. Try again later.", retrySession = true) }
-      catch (e: kotlinx.coroutines.CancellationException) { throw e }
-      catch (e: Exception) { AuthState.Error("Couldn’t read the session response. Retry to continue.", retrySession = true) }
+        if (payload == null || payload is JsonNull) expire()
+        else resolveAccount(json.decodeFromJsonElement(SessionPayload.serializer(), payload).user)
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+      catch (e: retrofit2.HttpException) {
+        if (e.code() == 401) expire() else AuthState.Error("We couldn’t check your session. Try again.", retrySession = true)
+    } catch (_: Exception) { AuthState.Error("Can’t connect. Retry to check your session.", retrySession = true) }
+
     suspend fun signIn(email: String, password: String): AuthState = try {
         val result = api.signIn(SignInRequest(email.trim(), password))
-        if (result.twoFactorRedirect) AuthState.TwoFactor else (result.user?.let { resolveStaff(it) } ?: AuthState.Error("The server returned an incomplete sign-in response.")).also {
-            if (it is AuthState.SignedIn) jar.writeAuthSnapshot(it.user, it.staff)
-        }
-    } catch (e: retrofit2.HttpException) { AuthState.Error("Couldn’t sign in. Check your details and try again.") }
-      catch (e: java.io.IOException) { AuthState.Error("Can’t connect. Check your internet and try again.") }
-      catch (e: kotlinx.coroutines.CancellationException) { throw e }
-    suspend fun verifyTotp(code: String): AuthState = try {
-        val result = api.verifyTotp(CodeRequest(code.trim()))
-        (result.user?.let { resolveStaff(it) } ?: AuthState.Error("The server returned an incomplete verification response.")).also {
-            if (it is AuthState.SignedIn) jar.writeAuthSnapshot(it.user, it.staff)
-        }
-    } catch (e: retrofit2.HttpException) { AuthState.Error("Couldn’t verify that code. Check it and try again.", twoFactor = true) }
-      catch (e: java.io.IOException) { AuthState.Error("Can’t connect. Check your internet and try again.", twoFactor = true) }
-      catch (e: kotlinx.coroutines.CancellationException) { throw e }
-    private suspend fun resolveStaff(user: AuthUser): AuthState = try {
-        val profile = meApi.me()
-        // A global profile has no selected business until the M-04 picker resolves it.
-        if (profile is JsonObject && "businesses" in profile) {
-            jar.writeAuthSnapshot(AuthUser(), null)
-            return AuthState.NoStaffAccess
-        }
-        val staff = json.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(StaffProfile.serializer()), profile).firstOrNull() ?: return AuthState.NoStaffAccess
-        if (!staff.active) AuthState.NoStaffAccess else AuthState.SignedIn(user, staff)
-    } catch (e: retrofit2.HttpException) {
-        when (e.code()) {
-            401 -> { jar.clear(); jar.writeAuthSnapshot(AuthUser(), null); AuthState.SignedOut }
-            403 -> { jar.writeAuthSnapshot(AuthUser(), null); AuthState.NoStaffAccess }
-            else -> AuthState.Error("Couldn’t check your account. Try again.", retrySession = true)
-        }
-    } catch (e: java.io.IOException) {
-        AuthState.Error("Can’t connect to check your shop access. Try again.", retrySession = true)
+        if (result.twoFactorRedirect) AuthState.TwoFactor else restore()
     } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-      catch (e: Exception) { AuthState.Error("Couldn’t check your shop access. Try again.", retrySession = true) }
+      catch (_: Exception) { AuthState.Error("Couldn’t sign in. Check your details and verify your email, then try again.") }
+
+    suspend fun verifyTotp(code: String): AuthState = try {
+        api.verifyTotp(CodeRequest(code.trim()))
+        restore()
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+      catch (_: Exception) { AuthState.Error("Couldn’t verify that code. Try again.", twoFactor = true) }
+
+    private suspend fun resolveAccount(user: AuthUser): AuthState {
+        val profile = json.decodeFromJsonElement(AccountProfile.serializer(), meApi.me())
+        val resolved = resolveMembership(user, snapshot, profile)
+        val membership = (resolved as? AuthState.SignedIn)?.business
+        save(LocalAuthSnapshot(user, membership?.id, membership))
+        return resolved
+    }
+    suspend fun selectBusiness(id: String): AuthState {
+        val user = snapshot?.user ?: return AuthState.SignedOut
+        val profile = try { json.decodeFromJsonElement(AccountProfile.serializer(), meApi.me()) }
+        catch (e: retrofit2.HttpException) { if (e.code() == 401) return expire() else throw e }
+        val business = profile.businesses.firstOrNull { it.id == id }
+        save(LocalAuthSnapshot(user, business?.id, business))
+        return business?.let { AuthState.SignedIn(user, it) }
+            ?: AuthState.BusinessSelection(user, profile, "This business is no longer available. Choose another business.")
+    }
+    suspend fun createBusiness(name: String) {
+        api.createBusiness(buildJsonObject { put("name", JsonPrimitive(name.trim())) })
+    }
+    suspend fun invitations() = api.invitations().filter { it.status == "pending" }
+    suspend fun signUp(name: String, email: String, password: String) {
+        api.signUp(buildJsonObject {
+            put("name", JsonPrimitive(name.trim()))
+            put("email", JsonPrimitive(email.trim()))
+            put("password", JsonPrimitive(password))
+            put("callbackURL", JsonPrimitive(APP_ORIGIN))
+        })
+    }
+    private suspend fun expire(): AuthState {
+        jar.clear()
+        save(null)
+        return AuthState.SignedOut
+    }
     suspend fun signOut() {
+        save(null)
         try { api.signOut() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
-        finally { jar.clear(); jar.writeAuthSnapshot(AuthUser(), null) }
+        finally { kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { expire() } }
     }
 
     /** Better Auth always answers 200 so callers must not reveal whether the account exists. */

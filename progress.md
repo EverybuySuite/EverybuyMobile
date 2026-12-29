@@ -1,7 +1,7 @@
 # progress.md — Everybuy Mobile (Android) Multi-Tenant SaaS Migration Tracker
-**Last Updated:** 2026-12-28
-**Active Phase:** Phase 1 — Open Auth, Onboarding and Business Session State
-**Next Recommended Task:** M-03
+**Last Updated:** 2026-12-29
+**Active Phase:** Phase 2 — API Client Scoping, Switcher & Cache Isolation
+**Next Recommended Task:** M-06
 **Dependency Gate:** S-23 completed. See ../everybuy-backend/docs/API_CONTRACT.md (frozen 2026-12-28).
 
 --------------------------------------------------------------------------------
@@ -18,10 +18,10 @@
 
 #### Summary Snapshot
 *   **Total Planned Tasks:** 11
-*   **Completed:** 2
+*   **Completed:** 5
 *   **Working:** 0
 *   **Blocked:** 0
-*   **Not Started:** 9
+*   **Not Started:** 6
 *(Keep these counts accurate whenever you change a task's status.)*
 
 --------------------------------------------------------------------------------
@@ -37,9 +37,9 @@
 #### Phase 1 — Open Auth, Onboarding & Business Session State
 | ID | Feature / Task | Depends On | Status | Acceptance Criteria | Notes / Blockers |
 | -- | -------------- | ---------- | ------ | ------------------- | ---------------- |
-| M-03 | Add sign-up screen & verification states using shared `AuthScreen` theme tokens | M-02 | not started | Add sign-up screen matching `Sign in` / `Reset your password` shared auth layout using strictly semantic `MaterialTheme` tokens (no hardcoded hex values; works across `Light`, `Dark`, `AMOLED`, `System`, and both `System`/`Poppins` fonts). Add verification pending/resend state. | — |
-| M-04 | Update `AuthViewModel`, local session store & cold-launch splash routing | M-03 | not started | Persist active `businessId` alongside cached session marker locally. Keep `installSplashScreen()` resolving strictly from local state (zero network block, zero empty `AuthScreen` flash). Verify session + membership in background; fall back cleanly to business picker if membership revoked or sign-in if session expired. Unit test all cold-launch routing paths. | Preserves existing splash & cold-launch fix. |
-| M-05 | Add 'Create your first business', business picker & invitation acceptance screens | M-04 | not started | Build zero-membership onboarding (create business / accept invite) matching app Material 3 Expressive semantic tokens. Surface **2-owned-business cap** cleanly. Handle invitation acceptance both from in-app list and deep links per finalized `docs/API_CONTRACT.md`. | — |
+| M-03 | Add sign-up screen & verification states using shared `AuthScreen` theme tokens | M-02 | completed | Add sign-up screen matching `Sign in` / `Reset your password` shared auth layout using strictly semantic `MaterialTheme` tokens (no hardcoded hex values; works across `Light`, `Dark`, `AMOLED`, `System`, and both `System`/`Poppins` fonts). Add verification pending/resend state. | Shared sign-up and verification/resend UI with semantic tokens and password validation. Final Gradle checks passed; device theme/font matrix and live email delivery remain integration checks. |
+| M-04 | Update `AuthViewModel`, local session store & cold-launch splash routing | M-03 | completed | Persist active `businessId` alongside cached session marker locally. Keep `installSplashScreen()` resolving strictly from local state (zero network block, zero empty `AuthScreen` flash). Verify session + membership in background; fall back cleanly to business picker if membership revoked or sign-in if session expired. Unit test all cold-launch routing paths. | Encrypted account/active-business snapshot; local-only startup routing; background session and /me membership checks with revoked/expired fallbacks. Added launch and repository tests. Final Gradle checks passed. |
+| M-05 | Add 'Create your first business', business picker & invitation acceptance screens | M-04 | completed | Build zero-membership onboarding (create business / accept invite) matching app Material 3 Expressive semantic tokens. Surface **2-owned-business cap** cleanly. Handle invitation acceptance both from in-app list and deep links per finalized `docs/API_CONTRACT.md`. | First-business creation and picker use /me memberships and creationCap; server cap conflicts handled. In-app invitation list and deep links reuse themed acceptance UI and refresh /me. Final Gradle checks passed. |
 
 --------------------------------------------------------------------------------
 
@@ -65,6 +65,7 @@
 | Date | Task ID | Issue / Blocker | Needed Decision / Action | Resolution Status |
 | ---- | ------- | --------------- | ------------------------ | ----------------- |
 | 2026-12-28 | M-01 | Backend gate | Verified S-23 completion and frozen API contract in everybuy-backend. | Resolved |
+| 2026-12-29 | M-03–M-05 | Sandbox initially blocked Gradle cache writes; compilation found a storage return type mismatch and two parser-allocation warnings. | Authorized Gradle execution and corrected code/tests. Final assembleDebug, lintDebug and testDebugUnitTest passed: 159 tests, no lint issues or compiler warnings. | Resolved |
 
 --------------------------------------------------------------------------------
 

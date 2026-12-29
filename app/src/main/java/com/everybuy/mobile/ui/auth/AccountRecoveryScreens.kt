@@ -266,7 +266,10 @@ fun ResetPasswordScreen(
 @Composable fun InviteAcceptScreen(invitationId: String?, onDone: () -> Unit, viewModel: InviteAcceptViewModel = hiltViewModel(key = "invite-$invitationId")) {
     val state by viewModel.state.collectAsState()
     LaunchedEffect(invitationId) { invitationId?.takeIf { it.isNotBlank() }?.let(viewModel::load) }
-    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.Center) {
+    AuthScreenLayout {
+        AuthBrandHeader()
+        VerticalSpacer(24.dp)
+        AuthFormCard {
         if (invitationId.isNullOrBlank()) {
             Text("Invitation not available", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
             Text(
@@ -276,7 +279,7 @@ fun ResetPasswordScreen(
                 modifier = Modifier.padding(top = 8.dp),
             )
             Button(onClick = onDone, modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) { Text("Close") }
-            return@Column
+            return@AuthFormCard
         }
         when (val current = state) {
             InviteAcceptState.Loading -> SkeletonGroup(Modifier.fillMaxWidth()) {
@@ -324,5 +327,6 @@ fun ResetPasswordScreen(
                 TextButton(onClick = onDone, modifier = Modifier.padding(top = 4.dp)) { Text("Close") }
             }
         }
+    }
     }
 }

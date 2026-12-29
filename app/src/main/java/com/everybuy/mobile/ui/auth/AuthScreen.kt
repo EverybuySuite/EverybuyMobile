@@ -80,6 +80,7 @@ fun AuthScreen(
     font: AppFont,
     signIn: (String, String) -> Unit,
     verifyTotp: (String) -> Unit,
+    selectBusiness: (String) -> Unit = {},
     retrySession: () -> Unit,
     signOut: () -> Unit,
     setTheme: (AppTheme) -> Unit,
@@ -93,7 +94,7 @@ fun AuthScreen(
             ResetPasswordScreen(deepLink.token, deepLink.error, onBackToSignIn = onDeepLinkHandled)
             return
         }
-        is AuthDeepLink.AcceptInvite -> if (state is AuthState.SignedIn || state == AuthState.NoStaffAccess || deepLink.invitationId == null) {
+        is AuthDeepLink.AcceptInvite -> if (state is AuthState.SignedIn || state is AuthState.BusinessSelection || deepLink.invitationId == null) {
             InviteAcceptScreen(deepLink.invitationId, onDone = {
                 onDeepLinkHandled()
                 retrySession()
@@ -109,10 +110,14 @@ fun AuthScreen(
         } else LaunchedEffect(deepLink) { onDeepLinkHandled() }
         null -> Unit
     }
+    if (state is AuthState.BusinessSelection) {
+        BusinessSelectionScreen(state, selectBusiness, retrySession, signOut)
+        return
+    }
     Box(Modifier.fillMaxSize()) {
         val current = state as? AuthState.SignedIn
         if (current != null) {
-            AuthenticatedApp(
+            key(current.user.id, current.business.id) { AuthenticatedApp(
                 user = current.user,
                 staff = current.staff,
                 theme = theme,
@@ -122,7 +127,7 @@ fun AuthScreen(
                 setTheme = setTheme,
                 setMaterialColors = setMaterialColors,
                 setFont = setFont,
-            )
+            ) }
         } else {
             AuthFlow(
                 pendingInvite = deepLink is AuthDeepLink.AcceptInvite,
@@ -213,6 +218,11 @@ private fun SignInScreen(
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var code by rememberSaveable { mutableStateOf("") }
+    var showSignUp by rememberSaveable { mutableStateOf(false) }
+    if (showSignUp) {
+        SignUpScreen { showSignUp = false }
+        return
+    }
     var showForgot by rememberSaveable { mutableStateOf(false) }
     if (showForgot) {
         ForgotPasswordScreen(onBack = { showForgot = false })
@@ -287,6 +297,7 @@ private fun SignInScreen(
                                         Text(stringResource(R.string.auth_sign_in))
                                     }
                                 }
+                                TextButton(onClick = { showSignUp = true }) { Text("Create an account") }
                                 VerificationResend(email)
                                 TextButton(
                                     onClick = { showForgot = true },
@@ -327,7 +338,7 @@ private fun SignInScreen(
                                 Text(stringResource(R.string.auth_sign_out))
                             }
                         }
-                        is AuthState.SignedIn -> Unit
+                        is AuthState.SignedIn, is AuthState.BusinessSelection -> Unit
                     }
         }
     }
@@ -401,7 +412,7 @@ internal fun AuthFormCard(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun VerificationResend(
+internal fun VerificationResend(
     email: String,
     viewModel: VerificationViewModel = androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel(),
 ) {
