@@ -326,6 +326,7 @@ object NetworkModule {
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
+            .addInterceptor(BusinessRouteInterceptor(jar))
             .addInterceptor(OriginInterceptor())
         if (com.everybuy.mobile.BuildConfig.DEBUG) {
             val logging = okhttp3.logging.HttpLoggingInterceptor().apply {
@@ -338,23 +339,27 @@ object NetworkModule {
         }
         return builder.build()
     }
-    @Provides @Singleton fun authApi(client: okhttp3.OkHttpClient): AuthApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).client(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(AuthApi::class.java)
-    @Provides @Singleton fun productsApi(client: okhttp3.OkHttpClient): ProductsApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).client(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(ProductsApi::class.java)
-    @Provides @Singleton fun catalogApi(client: okhttp3.OkHttpClient): CatalogApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).client(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(CatalogApi::class.java)
-    @Provides @Singleton fun reportsApi(client: okhttp3.OkHttpClient): ReportsApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).client(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(ReportsApi::class.java)
-    @Provides @Singleton fun meApi(client: okhttp3.OkHttpClient): MeApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).client(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(MeApi::class.java)
-    @Provides @Singleton fun stockApi(client: okhttp3.OkHttpClient): StockApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).client(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(StockApi::class.java)
-    @Provides @Singleton fun suppliersApi(client: okhttp3.OkHttpClient): SuppliersApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).client(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(SuppliersApi::class.java)
-    @Provides @Singleton fun stockTakesApi(client: okhttp3.OkHttpClient): StockTakesApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).client(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(StockTakesApi::class.java)
-    @Provides @Singleton fun salesApi(client: okhttp3.OkHttpClient): SalesApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).client(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(SalesApi::class.java)
-    @Provides @Singleton fun customersApi(client: okhttp3.OkHttpClient): CustomersApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).client(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(CustomersApi::class.java)
-    @Provides @Singleton fun expensesApi(client: okhttp3.OkHttpClient): ExpensesApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).client(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(ExpensesApi::class.java)
-    @Provides @Singleton fun auditApi(client: okhttp3.OkHttpClient): AuditApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).client(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(AuditApi::class.java)
-    @Provides @Singleton fun adminSettingsApi(client: okhttp3.OkHttpClient): AdminSettingsApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).client(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(AdminSettingsApi::class.java)
-    @Provides @Singleton fun adminStaffApi(client: okhttp3.OkHttpClient): AdminStaffApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).client(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(AdminStaffApi::class.java)
-    @Provides @Singleton fun adminCatalogApi(client: okhttp3.OkHttpClient): AdminCatalogApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).client(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(AdminCatalogApi::class.java)
-    @Provides @Singleton fun adminSuppliersApi(client: okhttp3.OkHttpClient): AdminSuppliersApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).client(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(AdminSuppliersApi::class.java)
-    @Provides @Singleton fun profileApi(client: okhttp3.OkHttpClient): ProfileApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).client(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(ProfileApi::class.java)
+    @Provides @Singleton fun callFactory(client: okhttp3.OkHttpClient, jar: EncryptedCookieJar): okhttp3.Call.Factory =
+        okhttp3.Call.Factory { request ->
+            client.newCall(request.newBuilder().tag(LocalAuthSnapshot::class.java, jar.readAuthSnapshot()).build())
+        }
+    @Provides @Singleton fun authApi(client: okhttp3.Call.Factory): AuthApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(AuthApi::class.java)
+    @Provides @Singleton fun productsApi(client: okhttp3.Call.Factory): ProductsApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(ProductsApi::class.java)
+    @Provides @Singleton fun catalogApi(client: okhttp3.Call.Factory): CatalogApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(CatalogApi::class.java)
+    @Provides @Singleton fun reportsApi(client: okhttp3.Call.Factory): ReportsApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(ReportsApi::class.java)
+    @Provides @Singleton fun meApi(client: okhttp3.Call.Factory): MeApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(MeApi::class.java)
+    @Provides @Singleton fun stockApi(client: okhttp3.Call.Factory): StockApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(StockApi::class.java)
+    @Provides @Singleton fun suppliersApi(client: okhttp3.Call.Factory): SuppliersApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(SuppliersApi::class.java)
+    @Provides @Singleton fun stockTakesApi(client: okhttp3.Call.Factory): StockTakesApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(StockTakesApi::class.java)
+    @Provides @Singleton fun salesApi(client: okhttp3.Call.Factory): SalesApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(SalesApi::class.java)
+    @Provides @Singleton fun customersApi(client: okhttp3.Call.Factory): CustomersApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(CustomersApi::class.java)
+    @Provides @Singleton fun expensesApi(client: okhttp3.Call.Factory): ExpensesApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(ExpensesApi::class.java)
+    @Provides @Singleton fun auditApi(client: okhttp3.Call.Factory): AuditApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(AuditApi::class.java)
+    @Provides @Singleton fun adminSettingsApi(client: okhttp3.Call.Factory): AdminSettingsApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(AdminSettingsApi::class.java)
+    @Provides @Singleton fun adminStaffApi(client: okhttp3.Call.Factory, jar: EncryptedCookieJar): AdminStaffApi = OrganizationStaffApi(Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(OrganizationApi::class.java), jar)
+    @Provides @Singleton fun adminCatalogApi(client: okhttp3.Call.Factory): AdminCatalogApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(AdminCatalogApi::class.java)
+    @Provides @Singleton fun adminSuppliersApi(client: okhttp3.Call.Factory): AdminSuppliersApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(AdminSuppliersApi::class.java)
+    @Provides @Singleton fun profileApi(client: okhttp3.Call.Factory): ProfileApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(ProfileApi::class.java)
 }
 
 sealed interface AuthState {
@@ -408,6 +413,9 @@ sealed interface AuthState {
         val membership = (resolved as? AuthState.SignedIn)?.business
         save(LocalAuthSnapshot(user, membership?.id, membership))
         return resolved
+    }
+    suspend fun clearBusiness() {
+        snapshot?.let { save(LocalAuthSnapshot(it.user)) }
     }
     suspend fun selectBusiness(id: String): AuthState {
         val user = snapshot?.user ?: return AuthState.SignedOut

@@ -72,6 +72,8 @@ import com.everybuy.mobile.ui.components.VerticalSpacer
 import com.everybuy.mobile.ui.components.ExpressiveLoadingIndicator
 import com.everybuy.mobile.ui.theme.systemAnimationsEnabled
 
+val LocalChooseBusiness = androidx.compose.runtime.staticCompositionLocalOf<() -> Unit> { {} }
+
 @Composable
 fun AuthScreen(
     state: AuthState,
@@ -81,6 +83,7 @@ fun AuthScreen(
     signIn: (String, String) -> Unit,
     verifyTotp: (String) -> Unit,
     selectBusiness: (String) -> Unit = {},
+    chooseBusiness: () -> Unit = {},
     retrySession: () -> Unit,
     signOut: () -> Unit,
     setTheme: (AppTheme) -> Unit,
@@ -117,7 +120,8 @@ fun AuthScreen(
     Box(Modifier.fillMaxSize()) {
         val current = state as? AuthState.SignedIn
         if (current != null) {
-            key(current.user.id, current.business.id) { AuthenticatedApp(
+            key(current.user.id, current.business.id) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalChooseBusiness provides chooseBusiness) { BusinessViewModelScope { AuthenticatedApp(
                 user = current.user,
                 staff = current.staff,
                 theme = theme,
@@ -127,7 +131,7 @@ fun AuthScreen(
                 setTheme = setTheme,
                 setMaterialColors = setMaterialColors,
                 setFont = setFont,
-            ) }
+            ) } } }
         } else {
             AuthFlow(
                 pendingInvite = deepLink is AuthDeepLink.AcceptInvite,

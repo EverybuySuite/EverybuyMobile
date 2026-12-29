@@ -89,6 +89,7 @@ class MainActivity : ComponentActivity() {
                     signIn = viewModel::signIn,
                     verifyTotp = viewModel::verifyTotp,
                     selectBusiness = viewModel::selectBusiness,
+                    chooseBusiness = viewModel::chooseBusiness,
                     retrySession = { viewModel.restore() },
                     signOut = { viewModel.signOut() },
                     setTheme = { viewModel.setTheme(it) },

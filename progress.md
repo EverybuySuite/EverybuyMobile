@@ -1,7 +1,7 @@
 # progress.md — Everybuy Mobile (Android) Multi-Tenant SaaS Migration Tracker
 **Last Updated:** 2026-12-29
-**Active Phase:** Phase 2 — API Client Scoping, Switcher & Cache Isolation
-**Next Recommended Task:** M-06
+**Active Phase:** Phase 3 — Settings Split, Team/Roles Management & Verification
+**Next Recommended Task:** M-09
 **Dependency Gate:** S-23 completed. See ../everybuy-backend/docs/API_CONTRACT.md (frozen 2026-12-28).
 
 --------------------------------------------------------------------------------
@@ -18,10 +18,10 @@
 
 #### Summary Snapshot
 *   **Total Planned Tasks:** 11
-*   **Completed:** 5
+*   **Completed:** 8
 *   **Working:** 0
 *   **Blocked:** 0
-*   **Not Started:** 6
+*   **Not Started:** 3
 *(Keep these counts accurate whenever you change a task's status.)*
 
 --------------------------------------------------------------------------------
@@ -46,9 +46,9 @@
 #### Phase 2 — API Client Scoping, Switcher & Cache Isolation
 | ID | Feature / Task | Depends On | Status | Acceptance Criteria | Notes / Blockers |
 | -- | -------------- | ---------- | ------ | ------------------- | ---------------- |
-| M-06 | Update API client & repositories to `/api/v1/businesses/:businessId/...` | M-04 | not started | Attach active `businessId` path prefix on every business-scoped API request (products, brands, categories, suppliers, stock, stocktakes, sales, customers/repayments, expenses, reports, audit, settings, team/invites). Keep account/auth/me/passkey calls strictly global. Release config must never point to `localhost`. | — |
-| M-07 | Add business switcher inside profile sheet / Settings (keep top header minimal) | M-05, M-06 | not started | Add business switcher + 'Create business' action inside the profile sheet or **Settings** without cluttering the minimal persistent `Everybuy` header (keep bag icon + wordmark + profile avatar, no green indicator, no theme/refresh icons). | — |
-| M-08 | Clear & re-key all ViewModel / repository caches on business switch & sign-out | M-06, M-07 | not started | Cancel in-flight requests and reset/re-key all business-scoped ViewModel states and in-memory caches on business switch and sign-out so zero Business A data leaks or flashes inside Business B. Keep existing bag-icon refresh indicator, skeleton loaders, and screen transition animations untouched. | — |
+| M-06 | Update API client & repositories to `/api/v1/businesses/:businessId/...` | M-04 | completed | Attach active `businessId` path prefix on every business-scoped API request (products, brands, categories, suppliers, stock, stocktakes, sales, customers/repayments, expenses, reports, audit, settings, team/invites). Keep account/auth/me/passkey calls strictly global. Release config must never point to `localhost`. | Interceptor attaches `/api/v1/businesses/:businessId/` for operational families and rejects missing/mismatched snapshots; auth, `/me`, profile and passkey calls remain global. Team/invitations use canonical Better Auth organization endpoints with explicit `organizationId`. Gradle config rejects non-HTTPS and loopback hosts; route and API audit tests added. |
+| M-07 | Add business switcher inside profile sheet / Settings (keep top header minimal) | M-05, M-06 | completed | Add business switcher + 'Create business' action inside the profile sheet or **Settings** without cluttering the minimal persistent `Everybuy` header (keep bag icon + wordmark + profile avatar, no green indicator, no theme/refresh icons). | Added “Switch or create business” in Settings reusing the existing picker, first-business form and creation-cap handling; connection failures preserve the signed-in account. Minimal header unchanged. |
+| M-08 | Clear & re-key all ViewModel / repository caches on business switch & sign-out | M-06, M-07 | completed | Cancel in-flight requests and reset/re-key all business-scoped ViewModel states and in-memory caches on business switch and sign-out so zero Business A data leaks or flashes inside Business B. Keep existing bag-icon refresh indicator, skeleton loaders, and screen transition animations untouched. | Switch and sign-out cancel outstanding calls; late responses are rejected after account/business changes. Authenticated navigation and screen ViewModels use a per-business ViewModelStore cleared on switch/sign-out; repositories keep no persistent row caches. Transitions, skeletons and bag refresh untouched. |
 
 --------------------------------------------------------------------------------
 

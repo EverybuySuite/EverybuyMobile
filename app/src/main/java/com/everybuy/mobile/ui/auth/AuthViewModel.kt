@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-@HiltViewModel class AuthViewModel @Inject constructor(private val repository: AuthRepository, private val preferences: ThemePreferences) : ViewModel() {
+@HiltViewModel class AuthViewModel @Inject constructor(private val repository: AuthRepository, private val preferences: ThemePreferences, private val client: okhttp3.OkHttpClient) : ViewModel() {
     private val _state = MutableStateFlow<AuthState>(AuthState.Loading)
     val state = _state.asStateFlow()
     private val _theme = MutableStateFlow(preferences.initialValues.theme)
@@ -49,7 +49,20 @@ import javax.inject.Inject
         _state.value = repository.signIn(email, password)
     }
     fun verifyTotp(code: String) = sessionAction { _state.value = repository.verifyTotp(code) }
+    fun chooseBusiness() {
+        val current = _state.value as? AuthState.SignedIn ?: return
+        client.dispatcher.cancelAll()
+        _state.value = AuthState.BusinessSelection(current.user)
+        sessionAction {
+            repository.clearBusiness()
+            val restored = repository.restore()
+            _state.value = if (restored is AuthState.Error && restored.retrySession) {
+                AuthState.BusinessSelection(current.user, error = restored.message)
+            } else restored
+        }
+    }
     fun signOut() {
+        client.dispatcher.cancelAll()
         _state.value = AuthState.SignedOut
         sessionAction { repository.signOut() }
     }

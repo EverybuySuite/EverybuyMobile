@@ -9,6 +9,15 @@ documented Git-history fallback and never includes unrelated **Unreleased** entr
 
 ## [Unreleased]
 
+### 2026-12-29 — Business routing, selection and state isolation (M-06–M-08)
+- Operational requests capture the selected business when created and attach `/api/v1/businesses/:businessId/`. Requests without a selected membership or with a changed account/business are rejected; account, auth, profile and passkey routes stay global.
+- Replaced the production team API binding with Better Auth organization endpoints and explicit organization IDs. Full team role/ownership UI remains M-10.
+- Added “Switch or create business” in Settings, reusing the existing business picker, creation form and server creation-cap handling. Picker connection failures preserve the signed-in account.
+- Switching and sign-out cancel outstanding API calls. Authenticated navigation and screen ViewModels now have a business-session store that is cleared on disposal; repositories hold no persistent row caches. Late business responses are discarded after selection changes.
+- API configuration rejects loopback hosts and non-HTTPS URLs. Header, screen transitions, skeletons and bag refresh implementations were not changed.
+- Added route-isolation tests and updated the API configuration audit.
+- Validation: `./gradlew --no-daemon assembleDebug lintDebug testDebugUnitTest` passed; 161 tests passed, lint reported no issues, and the build emitted no compiler warnings. Live two-business device verification remains an integration check.
+
 ### 2026-12-29 — Account onboarding and business sessions (M-03–M-05)
 - Added account registration, verification-pending and resend states using the shared auth layout and semantic theme tokens. Registration validates names, email addresses and 12–128 character passwords.
 - Replaced legacy staff-based session restoration with the global `/me` profile and canonical business memberships. The encrypted local snapshot now stores the account marker, active business ID and membership for immediate local launch routing; session and membership checks run separately in the background.
