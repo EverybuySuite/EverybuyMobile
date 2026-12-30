@@ -52,18 +52,25 @@ private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
 @Serializable data class SignInPayload(val redirect: Boolean = false, val token: String? = null, val user: AuthUser? = null, val twoFactorRedirect: Boolean = false)
 @Serializable data class StaffProfile(val userId: String, val staffId: String, val name: String, val email: String, val role: String, val active: Boolean)
 
+const val APP_ORIGIN = "everybuy://app"
+
 interface AuthApi {
+    @retrofit2.http.POST("auth/sign-up/email") suspend fun signUp(@retrofit2.http.Body body: JsonObject): JsonObject
+    @retrofit2.http.GET("auth/organization/list-user-invitations") suspend fun invitations(): List<UserInvitation>
+    @retrofit2.http.POST("businesses") suspend fun createBusiness(@retrofit2.http.Body body: JsonObject): JsonObject
+    @retrofit2.http.POST("auth/send-verification-email")
+    suspend fun sendVerification(@retrofit2.http.Body body: JsonObject): JsonObject
     @retrofit2.http.POST("auth/sign-in/email") suspend fun signIn(@retrofit2.http.Body body: SignInRequest): SignInPayload
     @retrofit2.http.GET("auth/get-session") suspend fun getSession(): JsonElement?
     @retrofit2.http.POST("auth/sign-out") suspend fun signOut(): JsonElement
     @retrofit2.http.POST("auth/two-factor/verify-totp") suspend fun verifyTotp(@retrofit2.http.Body body: CodeRequest): SignInPayload
     @retrofit2.http.POST("auth/request-password-reset") suspend fun requestPasswordReset(@retrofit2.http.Body body: JsonObject): JsonObject
     @retrofit2.http.POST("auth/reset-password") suspend fun resetPassword(@retrofit2.http.Body body: JsonObject): JsonObject
-    @retrofit2.http.GET("staff/invite/preview") suspend fun invitePreview(@retrofit2.http.Query("token") token: String): InvitePreviewDto
-    @retrofit2.http.POST("staff/invite/accept") suspend fun acceptInvite(@retrofit2.http.Body body: JsonObject): JsonObject
+    @retrofit2.http.GET("auth/organization/get-invitation") suspend fun invitePreview(@retrofit2.http.Query("id") invitationId: String): InvitePreviewDto
+    @retrofit2.http.POST("auth/organization/accept-invitation") suspend fun acceptInvite(@retrofit2.http.Body body: JsonObject): JsonObject
 }
 
-@Serializable data class InvitePreviewDto(val name: String = "", val email: String = "", val expiresAt: String = "")
+@Serializable data class InvitePreviewDto(val organizationName: String, val email: String)
 
 data class PasswordResetInput(val email: String, val redirectTo: String) {
     fun toJson(): JsonObject = buildJsonObject {
@@ -79,11 +86,16 @@ data class ResetPasswordInput(val token: String, val newPassword: String) {
     }
 }
 
-data class AcceptInviteInput(val token: String, val password: String) {
-    fun toJson(): JsonObject = buildJsonObject {
-        put("token", JsonPrimitive(token))
-        put("password", JsonPrimitive(password))
-    }
+data class AcceptInviteInput(val invitationId: String) {
+    fun toJson() = buildJsonObject { put("invitationId", JsonPrimitive(invitationId)) }
+}
+
+internal suspend fun AuthApi.resendVerification(email: String) {
+    val response = sendVerification(buildJsonObject {
+        put("email", JsonPrimitive(email.trim()))
+        put("callbackURL", JsonPrimitive(APP_ORIGIN))
+    })
+    check(response["status"] == JsonPrimitive(true))
 }
 
 @Serializable data class ProductDto(
@@ -188,7 +200,7 @@ interface ReportsApi {
     @retrofit2.http.GET("reports/monthly") suspend fun monthly(@retrofit2.http.Query("month") month: String): MonthlyReportDto
     @retrofit2.http.GET("reports/profit") suspend fun profit(@retrofit2.http.Query("month") month: String): ProfitReportDto
 }
-interface MeApi { @retrofit2.http.GET("me") suspend fun me(): List<StaffProfile> }
+interface MeApi { @retrofit2.http.GET("me") suspend fun me(): JsonElement }
 
 @Serializable data class StockMovementDto(
     val id: String, val productId: String, val type: String, val changePacks: Int,
@@ -207,8 +219,14 @@ interface StockApi {
 }
 interface SuppliersApi { @retrofit2.http.GET("suppliers") suspend fun suppliers(): List<SupplierDto> }
 
+interface AuthSessionStore {
+    fun readAuthSnapshot(): LocalAuthSnapshot?
+    suspend fun writeAuthSnapshot(snapshot: LocalAuthSnapshot?)
+    fun clear()
+}
+
 @Singleton
-class EncryptedCookieJar @Inject constructor(@ApplicationContext private val context: Context) : CookieJar {
+class EncryptedCookieJar @Inject constructor(@ApplicationContext private val context: Context) : CookieJar, AuthSessionStore {
     private data class CookieEntry(val originKey: String, val cookie: Cookie)
     private val cookies = mutableListOf<CookieEntry>()
     private val lock = Any()
@@ -229,18 +247,18 @@ class EncryptedCookieJar @Inject constructor(@ApplicationContext private val con
         val originKey = originKey(url)
         cookies.filter { it.originKey == originKey && it.cookie.matches(url) }.map { it.cookie }
     }
-    fun clear() = synchronized(lock) { cookies.clear(); persist() }
-    fun readAuthSnapshot(): Pair<AuthUser, StaffProfile>? = runBlocking {
+    override fun clear() { synchronized(lock) { cookiesLoaded = true; cookies.clear(); persist() } }
+    override fun readAuthSnapshot(): LocalAuthSnapshot? = runBlocking {
         val value = context.secureStore.data.first()[authSnapshotKey] ?: return@runBlocking null
         runCatching {
             val bytes = value.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
-            json.decodeFromString<LocalAuthSnapshot>(String(decrypt(bytes))).let { it.user to it.staff }
+            json.decodeFromString<LocalAuthSnapshot>(String(decrypt(bytes)))
         }.getOrNull()
     }
-    suspend fun writeAuthSnapshot(user: AuthUser, staff: StaffProfile?) {
-        if (staff == null) context.secureStore.edit { it.remove(authSnapshotKey) }
+    override suspend fun writeAuthSnapshot(snapshot: LocalAuthSnapshot?) {
+        if (snapshot == null) context.secureStore.edit { it.remove(authSnapshotKey) }
         else {
-            val bytes = encrypt(json.encodeToString(LocalAuthSnapshot(user, staff)).toByteArray())
+            val bytes = encrypt(json.encodeToString(snapshot).toByteArray())
             context.secureStore.edit { it[authSnapshotKey] = bytes.joinToString("") { b -> "%02x".format(b) } }
         }
     }
@@ -276,20 +294,39 @@ class EncryptedCookieJar @Inject constructor(@ApplicationContext private val con
 }
 
 @Serializable private data class StoredCookie(val originKey: String = "", val name: String, val value: String, val domain: String, val path: String, val expiresAt: Long, val secure: Boolean, val httpOnly: Boolean, val hostOnly: Boolean)
-@Serializable private data class LocalAuthSnapshot(val user: AuthUser, val staff: StaffProfile)
+@Serializable data class BusinessMembership(val id: String, val name: String, val role: String)
+@Serializable data class CreationCap(val ownedCount: Int = 0, val limit: Int = 2, val canCreateBusiness: Boolean = false)
+@Serializable data class AccountProfile(val businesses: List<BusinessMembership>, val creationCap: CreationCap)
+@Serializable data class UserInvitation(val id: String, val organizationName: String = "Business invitation", val status: String = "pending")
+@Serializable data class LocalAuthSnapshot(val user: AuthUser, val activeBusinessId: String? = null, val membership: BusinessMembership? = null)
+
+internal fun localAuthState(snapshot: LocalAuthSnapshot?): AuthState = snapshot?.startupState() ?: AuthState.SignedOut
+
+internal fun LocalAuthSnapshot.startupState(): AuthState = membership
+    ?.takeIf { it.id == activeBusinessId }
+    ?.let { AuthState.SignedIn(user, it) }
+    ?: AuthState.BusinessSelection(user)
+
+
+internal fun resolveMembership(user: AuthUser, cached: LocalAuthSnapshot?, profile: AccountProfile): AuthState {
+    val membership = profile.businesses.firstOrNull { it.id == cached?.activeBusinessId && cached.user.id == user.id }
+    return membership?.let { AuthState.SignedIn(user, it) } ?: AuthState.BusinessSelection(user, profile)
+}
 
 class OriginInterceptor : Interceptor {
-    override fun intercept(chain: Interceptor.Chain): Response = chain.proceed(chain.request().newBuilder().header("Origin", "everybuy://app").header("Accept", "application/json").build())
+    override fun intercept(chain: Interceptor.Chain): Response = chain.proceed(chain.request().newBuilder().header("Origin", APP_ORIGIN).header("Accept", "application/json").build())
 }
 
 @Module @InstallIn(SingletonComponent::class)
 object NetworkModule {
+    @Provides fun sessionStore(jar: EncryptedCookieJar): AuthSessionStore = jar
     @Provides @Singleton fun client(jar: EncryptedCookieJar): okhttp3.OkHttpClient {
         val builder = okhttp3.OkHttpClient.Builder()
             .cookieJar(jar)
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
+            .addInterceptor(BusinessRouteInterceptor(jar))
             .addInterceptor(OriginInterceptor())
         if (com.everybuy.mobile.BuildConfig.DEBUG) {
             val logging = okhttp3.logging.HttpLoggingInterceptor().apply {
@@ -302,83 +339,114 @@ object NetworkModule {
         }
         return builder.build()
     }
-    @Provides @Singleton fun authApi(client: okhttp3.OkHttpClient): AuthApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).client(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(AuthApi::class.java)
-    @Provides @Singleton fun productsApi(client: okhttp3.OkHttpClient): ProductsApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).client(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(ProductsApi::class.java)
-    @Provides @Singleton fun catalogApi(client: okhttp3.OkHttpClient): CatalogApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).client(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(CatalogApi::class.java)
-    @Provides @Singleton fun reportsApi(client: okhttp3.OkHttpClient): ReportsApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).client(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(ReportsApi::class.java)
-    @Provides @Singleton fun meApi(client: okhttp3.OkHttpClient): MeApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).client(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(MeApi::class.java)
-    @Provides @Singleton fun stockApi(client: okhttp3.OkHttpClient): StockApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).client(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(StockApi::class.java)
-    @Provides @Singleton fun suppliersApi(client: okhttp3.OkHttpClient): SuppliersApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).client(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(SuppliersApi::class.java)
-    @Provides @Singleton fun stockTakesApi(client: okhttp3.OkHttpClient): StockTakesApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).client(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(StockTakesApi::class.java)
-    @Provides @Singleton fun salesApi(client: okhttp3.OkHttpClient): SalesApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).client(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(SalesApi::class.java)
-    @Provides @Singleton fun customersApi(client: okhttp3.OkHttpClient): CustomersApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).client(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(CustomersApi::class.java)
-    @Provides @Singleton fun expensesApi(client: okhttp3.OkHttpClient): ExpensesApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).client(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(ExpensesApi::class.java)
-    @Provides @Singleton fun auditApi(client: okhttp3.OkHttpClient): AuditApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).client(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(AuditApi::class.java)
-    @Provides @Singleton fun adminSettingsApi(client: okhttp3.OkHttpClient): AdminSettingsApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).client(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(AdminSettingsApi::class.java)
-    @Provides @Singleton fun adminStaffApi(client: okhttp3.OkHttpClient): AdminStaffApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).client(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(AdminStaffApi::class.java)
-    @Provides @Singleton fun adminCatalogApi(client: okhttp3.OkHttpClient): AdminCatalogApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).client(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(AdminCatalogApi::class.java)
-    @Provides @Singleton fun adminSuppliersApi(client: okhttp3.OkHttpClient): AdminSuppliersApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).client(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(AdminSuppliersApi::class.java)
-    @Provides @Singleton fun profileApi(client: okhttp3.OkHttpClient): ProfileApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).client(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(ProfileApi::class.java)
+    @Provides @Singleton fun callFactory(client: okhttp3.OkHttpClient, jar: EncryptedCookieJar): okhttp3.Call.Factory =
+        okhttp3.Call.Factory { request ->
+            client.newCall(request.newBuilder().tag(LocalAuthSnapshot::class.java, jar.readAuthSnapshot()).build())
+        }
+    @Provides @Singleton fun authApi(client: okhttp3.Call.Factory): AuthApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(AuthApi::class.java)
+    @Provides @Singleton fun productsApi(client: okhttp3.Call.Factory): ProductsApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(ProductsApi::class.java)
+    @Provides @Singleton fun catalogApi(client: okhttp3.Call.Factory): CatalogApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(CatalogApi::class.java)
+    @Provides @Singleton fun reportsApi(client: okhttp3.Call.Factory): ReportsApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(ReportsApi::class.java)
+    @Provides @Singleton fun meApi(client: okhttp3.Call.Factory): MeApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(MeApi::class.java)
+    @Provides @Singleton fun stockApi(client: okhttp3.Call.Factory): StockApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(StockApi::class.java)
+    @Provides @Singleton fun suppliersApi(client: okhttp3.Call.Factory): SuppliersApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(SuppliersApi::class.java)
+    @Provides @Singleton fun stockTakesApi(client: okhttp3.Call.Factory): StockTakesApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(StockTakesApi::class.java)
+    @Provides @Singleton fun salesApi(client: okhttp3.Call.Factory): SalesApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(SalesApi::class.java)
+    @Provides @Singleton fun customersApi(client: okhttp3.Call.Factory): CustomersApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(CustomersApi::class.java)
+    @Provides @Singleton fun expensesApi(client: okhttp3.Call.Factory): ExpensesApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(ExpensesApi::class.java)
+    @Provides @Singleton fun auditApi(client: okhttp3.Call.Factory): AuditApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(AuditApi::class.java)
+    @Provides @Singleton fun adminSettingsApi(client: okhttp3.Call.Factory): AdminSettingsApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(AdminSettingsApi::class.java)
+    @Provides @Singleton fun adminStaffApi(client: okhttp3.Call.Factory, jar: EncryptedCookieJar): AdminStaffApi = OrganizationStaffApi(Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(OrganizationApi::class.java), jar)
+    @Provides @Singleton fun adminCatalogApi(client: okhttp3.Call.Factory): AdminCatalogApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(AdminCatalogApi::class.java)
+    @Provides @Singleton fun adminSuppliersApi(client: okhttp3.Call.Factory): AdminSuppliersApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(AdminSuppliersApi::class.java)
+    @Provides @Singleton fun profileApi(client: okhttp3.Call.Factory): ProfileApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(ProfileApi::class.java)
 }
 
 sealed interface AuthState {
     data object Loading : AuthState
     data object SigningIn : AuthState
     data object SignedOut : AuthState
-    data class SignedIn(val user: AuthUser, val staff: StaffProfile) : AuthState
+    data class SignedIn(val user: AuthUser, val business: BusinessMembership) : AuthState {
+        // Compatibility adapter for existing screens; role comes only from /me membership.
+        val staff get() = StaffProfile(user.id, business.id, user.name, user.email, business.role, true)
+    }
+    data class BusinessSelection(val user: AuthUser, val profile: AccountProfile? = null, val error: String? = null) : AuthState
     data class Error(val message: String, val retrySession: Boolean = false, val twoFactor: Boolean = false) : AuthState
     data object TwoFactor : AuthState
     data object NoStaffAccess : AuthState
 }
 
-@Singleton class AuthRepository @Inject constructor(private val api: AuthApi, private val meApi: MeApi, private val jar: EncryptedCookieJar) {
-    fun localStartupState(): AuthState = jar.readAuthSnapshot()?.let { (user, staff) -> AuthState.SignedIn(user, staff) } ?: AuthState.SignedOut
+@Singleton class AuthRepository @Inject constructor(private val api: AuthApi, private val meApi: MeApi, private val jar: AuthSessionStore) {
+    private var snapshot: LocalAuthSnapshot? = null
+    fun localStartupState(): AuthState {
+        snapshot = runCatching { jar.readAuthSnapshot() }.getOrNull()
+        return localAuthState(snapshot)
+    }
+    private suspend fun save(value: LocalAuthSnapshot?) {
+        snapshot = value
+        jar.writeAuthSnapshot(value)
+    }
     suspend fun restore(): AuthState = try {
         val payload = api.getSession()
-        if (payload == null || payload is kotlinx.serialization.json.JsonNull) { jar.clear(); jar.writeAuthSnapshot(AuthUser(), null); AuthState.SignedOut }
-        else { val parsed = json.decodeFromJsonElement(SessionPayload.serializer(), payload); resolveStaff(parsed.user).also { result ->
-            when (result) {
-                is AuthState.SignedIn -> jar.writeAuthSnapshot(result.user, result.staff)
-                AuthState.NoStaffAccess -> jar.writeAuthSnapshot(AuthUser(), null)
-                else -> Unit
-            }
-        } }
-    } catch (e: java.io.IOException) { AuthState.Error("Can’t connect. Your saved session is still available to retry.", retrySession = true) }
-      catch (e: retrofit2.HttpException) { AuthState.Error("We couldn’t check your sign-in. Try again later.", retrySession = true) }
-      catch (e: kotlinx.coroutines.CancellationException) { throw e }
-      catch (e: Exception) { AuthState.Error("Couldn’t read the session response. Retry to continue.", retrySession = true) }
+        if (payload == null || payload is JsonNull) expire()
+        else resolveAccount(json.decodeFromJsonElement(SessionPayload.serializer(), payload).user)
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+      catch (e: retrofit2.HttpException) {
+        if (e.code() == 401) expire() else AuthState.Error("We couldn’t check your session. Try again.", retrySession = true)
+    } catch (_: Exception) { AuthState.Error("Can’t connect. Retry to check your session.", retrySession = true) }
+
     suspend fun signIn(email: String, password: String): AuthState = try {
         val result = api.signIn(SignInRequest(email.trim(), password))
-        if (result.twoFactorRedirect) AuthState.TwoFactor else (result.user?.let { resolveStaff(it) } ?: AuthState.Error("The server returned an incomplete sign-in response.")).also {
-            if (it is AuthState.SignedIn) jar.writeAuthSnapshot(it.user, it.staff)
-        }
-    } catch (e: retrofit2.HttpException) { AuthState.Error("Couldn’t sign in. Check your details and try again.") }
-      catch (e: java.io.IOException) { AuthState.Error("Can’t connect. Check your internet and try again.") }
-      catch (e: kotlinx.coroutines.CancellationException) { throw e }
-    suspend fun verifyTotp(code: String): AuthState = try {
-        val result = api.verifyTotp(CodeRequest(code.trim()))
-        (result.user?.let { resolveStaff(it) } ?: AuthState.Error("The server returned an incomplete verification response.")).also {
-            if (it is AuthState.SignedIn) jar.writeAuthSnapshot(it.user, it.staff)
-        }
-    } catch (e: retrofit2.HttpException) { AuthState.Error("Couldn’t verify that code. Check it and try again.", twoFactor = true) }
-      catch (e: java.io.IOException) { AuthState.Error("Can’t connect. Check your internet and try again.", twoFactor = true) }
-      catch (e: kotlinx.coroutines.CancellationException) { throw e }
-    private suspend fun resolveStaff(user: AuthUser): AuthState = try {
-        val staff = meApi.me().firstOrNull() ?: return AuthState.NoStaffAccess
-        if (!staff.active) AuthState.NoStaffAccess else AuthState.SignedIn(user, staff)
-    } catch (e: retrofit2.HttpException) {
-        when (e.code()) {
-            401 -> { jar.clear(); jar.writeAuthSnapshot(AuthUser(), null); AuthState.SignedOut }
-            403 -> { jar.writeAuthSnapshot(AuthUser(), null); AuthState.NoStaffAccess }
-            else -> AuthState.Error("Couldn’t check your account. Try again.", retrySession = true)
-        }
-    } catch (e: java.io.IOException) {
-        AuthState.Error("Can’t connect to check your shop access. Try again.", retrySession = true)
+        if (result.twoFactorRedirect) AuthState.TwoFactor else restore()
     } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-      catch (e: Exception) { AuthState.Error("Couldn’t check your shop access. Try again.", retrySession = true) }
+      catch (_: Exception) { AuthState.Error("Couldn’t sign in. Check your details and verify your email, then try again.") }
+
+    suspend fun verifyTotp(code: String): AuthState = try {
+        api.verifyTotp(CodeRequest(code.trim()))
+        restore()
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+      catch (_: Exception) { AuthState.Error("Couldn’t verify that code. Try again.", twoFactor = true) }
+
+    private suspend fun resolveAccount(user: AuthUser): AuthState {
+        val profile = json.decodeFromJsonElement(AccountProfile.serializer(), meApi.me())
+        val resolved = resolveMembership(user, snapshot, profile)
+        val membership = (resolved as? AuthState.SignedIn)?.business
+        save(LocalAuthSnapshot(user, membership?.id, membership))
+        return resolved
+    }
+    suspend fun clearBusiness() {
+        snapshot?.let { save(LocalAuthSnapshot(it.user)) }
+    }
+    suspend fun selectBusiness(id: String): AuthState {
+        val user = snapshot?.user ?: return AuthState.SignedOut
+        val profile = try { json.decodeFromJsonElement(AccountProfile.serializer(), meApi.me()) }
+        catch (e: retrofit2.HttpException) { if (e.code() == 401) return expire() else throw e }
+        val business = profile.businesses.firstOrNull { it.id == id }
+        save(LocalAuthSnapshot(user, business?.id, business))
+        return business?.let { AuthState.SignedIn(user, it) }
+            ?: AuthState.BusinessSelection(user, profile, "This business is no longer available. Choose another business.")
+    }
+    suspend fun createBusiness(name: String) {
+        api.createBusiness(buildJsonObject { put("name", JsonPrimitive(name.trim())) })
+    }
+    suspend fun invitations() = api.invitations().filter { it.status == "pending" }
+    suspend fun signUp(name: String, email: String, password: String) {
+        api.signUp(buildJsonObject {
+            put("name", JsonPrimitive(name.trim()))
+            put("email", JsonPrimitive(email.trim()))
+            put("password", JsonPrimitive(password))
+            put("callbackURL", JsonPrimitive(APP_ORIGIN))
+        })
+    }
+    private suspend fun expire(): AuthState {
+        jar.clear()
+        save(null)
+        return AuthState.SignedOut
+    }
     suspend fun signOut() {
+        save(null)
         try { api.signOut() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
-        finally { jar.clear(); jar.writeAuthSnapshot(AuthUser(), null) }
+        finally { kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { expire() } }
     }
 
     /** Better Auth always answers 200 so callers must not reveal whether the account exists. */
@@ -390,9 +458,11 @@ sealed interface AuthState {
         api.resetPassword(ResetPasswordInput(token, newPassword).toJson())
     }
 
-    suspend fun previewInvitation(token: String): InvitePreviewDto = api.invitePreview(token)
+    suspend fun previewInvitation(invitationId: String): InvitePreviewDto = api.invitePreview(invitationId)
 
-    suspend fun acceptInvitation(token: String, password: String) {
-        api.acceptInvite(AcceptInviteInput(token, password).toJson())
+    suspend fun resendVerification(email: String) = api.resendVerification(email)
+
+    suspend fun acceptInvitation(invitationId: String) {
+        api.acceptInvite(AcceptInviteInput(invitationId).toJson())
     }
 }

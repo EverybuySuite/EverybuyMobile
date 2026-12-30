@@ -263,11 +263,14 @@ fun ResetPasswordScreen(
     }
 }
 
-@Composable fun InviteAcceptScreen(token: String?, onDone: () -> Unit, viewModel: InviteAcceptViewModel = hiltViewModel()) {
+@Composable fun InviteAcceptScreen(invitationId: String?, onDone: () -> Unit, viewModel: InviteAcceptViewModel = hiltViewModel(key = "invite-$invitationId")) {
     val state by viewModel.state.collectAsState()
-    LaunchedEffect(token) { token?.takeIf { it.isNotBlank() }?.let(viewModel::load) }
-    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.Center) {
-        if (token.isNullOrBlank()) {
+    LaunchedEffect(invitationId) { invitationId?.takeIf { it.isNotBlank() }?.let(viewModel::load) }
+    AuthScreenLayout {
+        AuthBrandHeader()
+        VerticalSpacer(24.dp)
+        AuthFormCard {
+        if (invitationId.isNullOrBlank()) {
             Text("Invitation not available", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
             Text(
                 "This invitation link is incomplete. Open the full link from your email, or ask an owner for a new invitation.",
@@ -275,8 +278,8 @@ fun ResetPasswordScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 8.dp),
             )
-            Button(onClick = onDone, modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) { Text("Back to sign in") }
-            return@Column
+            Button(onClick = onDone, modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) { Text("Close") }
+            return@AuthFormCard
         }
         when (val current = state) {
             InviteAcceptState.Loading -> SkeletonGroup(Modifier.fillMaxWidth()) {
@@ -293,56 +296,37 @@ fun ResetPasswordScreen(
             is InviteAcceptState.Invalid -> {
                 Text("Invitation not available", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                 Text(current.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
-                Button(onClick = onDone, modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) { Text("Back to sign in") }
+                Button(onClick = onDone, modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) { Text("Close") }
             }
             is InviteAcceptState.Failed -> {
                 Text("Could not load invitation", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                 Text(current.message, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
                 Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { viewModel.retry() }) { Text("Retry") }
-                    TextButton(onClick = onDone) { Text("Back to sign in") }
+                    TextButton(onClick = onDone) { Text("Close") }
                 }
             }
             is InviteAcceptState.Done -> {
                 Text("Welcome to Everybuy", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                Text("Your account for ${current.email} is ready. Sign in with the password you just chose.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
-                Button(onClick = onDone, modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) { Text("Back to sign in") }
+                Text("You accepted the invitation for ${current.email}.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+                Button(onClick = onDone, modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) { Text("Close") }
             }
             is InviteAcceptState.Ready -> {
                 Text("Join Everybuy", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "${current.preview.name.ifBlank { "You" }} (${current.preview.email}) were invited to join the shop as staff.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-                Spacer(Modifier.height(16.dp))
-                SecurePasswordField(
-                    value = current.password,
-                    onValueChange = viewModel::setPassword,
-                    label = { Text("Choose a password") },
-                    modifier = Modifier.fillMaxWidth().keyboardScrollIntoView(),
-                    supportingText = { Text("$PASSWORD_MIN–$PASSWORD_MAX characters") },
-                    enabled = !current.accepting,
-                )
-                Spacer(Modifier.height(10.dp))
-                SecurePasswordField(
-                    value = current.confirmation,
-                    onValueChange = viewModel::setConfirmation,
-                    label = { Text("Confirm password") },
-                    modifier = Modifier.fillMaxWidth().keyboardScrollIntoView(),
-                    enabled = !current.accepting,
+                    "Join ${current.preview.organizationName} as ${current.preview.email}?",
                 )
                 current.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
                 Button(
-                    onClick = { viewModel.accept(token) },
+                    onClick = { viewModel.accept(invitationId) },
                     modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-                    enabled = !current.accepting && current.password.isNotBlank() && current.confirmation.isNotBlank(),
+                    enabled = !current.accepting,
                 ) {
-                    if (current.accepting) ExpressiveLoadingIndicator(Modifier.height(20.dp)) else Text("Create account")
+                    if (current.accepting) ExpressiveLoadingIndicator(Modifier.height(20.dp)) else Text("Accept invitation")
                 }
-                TextButton(onClick = onDone, modifier = Modifier.padding(top = 4.dp)) { Text("Back to sign in") }
+                TextButton(onClick = onDone, modifier = Modifier.padding(top = 4.dp)) { Text("Close") }
             }
         }
+    }
     }
 }

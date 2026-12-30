@@ -103,6 +103,7 @@ fun SettingsScreen(
     onViewUpdate: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
+    val chooseBusiness = com.everybuy.mobile.ui.auth.LocalChooseBusiness.current
     val state by viewModel.state.collectAsState()
     val refreshing by viewModel.refreshing.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
@@ -135,6 +136,11 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(if (destination == "hub") 6.dp else 12.dp),
             ) {
                 if (destination == "hub") {
+                    item {
+                        FilledTonalButton(onClick = chooseBusiness, modifier = Modifier.fillMaxWidth()) {
+                            Text("Switch or create business")
+                        }
+                    }
                     item {
                         ExpressiveSearchField(value = query, onValueChange = { query = it }, placeholder = "Search settings", modifier = Modifier.padding(top = 4.dp))
                     }

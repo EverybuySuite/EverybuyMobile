@@ -37,7 +37,7 @@ class ApiConfigurationTest {
             ExpensesApi::class.java,
             AuditApi::class.java,
             AdminSettingsApi::class.java,
-            AdminStaffApi::class.java,
+            OrganizationApi::class.java,
             AdminCatalogApi::class.java,
             AdminSuppliersApi::class.java,
             ProfileApi::class.java,

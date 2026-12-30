@@ -1,3 +1,4 @@
+import java.net.URI
 import java.util.Properties
 
 plugins {
@@ -16,6 +17,9 @@ val localProps = Properties().apply {
 val apiBaseUrl = System.getenv("EVERYBUY_API_BASE_URL")
     ?: localProps.getProperty("EVERYBUY_API_BASE_URL")
     ?: ""
+require(apiBaseUrl.isBlank() || URI(apiBaseUrl).let {
+    it.scheme == "https" && it.host != null && it.host.lowercase() !in setOf("localhost", "127.0.0.1", "::1", "[::1]")
+}) { "EVERYBUY_API_BASE_URL must use HTTPS and a non-loopback host" }
 val versionCodeProperty = providers.gradleProperty("everybuy.versionCode").orNull
 val appVersionCode = versionCodeProperty?.toIntOrNull()
     ?: if (versionCodeProperty == null) 1 else error("everybuy.versionCode must be an integer")
@@ -82,6 +86,7 @@ android {
         versionCode = appVersionCode
         versionName = appVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders["inviteHost"] = URI(apiBaseUrl).host ?: "invalid.invalid"
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
     }
 

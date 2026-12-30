@@ -15,8 +15,8 @@
     <string name="auth_totp_label">Authenticator code</string>
     <string name="auth_two_step_title">Two-step verification</string>
     <string name="auth_two_step_body">Enter the code from your authenticator app.</string>
-    <string name="auth_staff_required">Shop team account needed</string>
-    <string name="auth_staff_body">You’re signed in, but this account isn’t part of the shop team.</string>
+    <string name="auth_staff_required">No business selected</string>
+    <string name="auth_staff_body">You’re signed in. Open a business invitation from your email to join a team.</string>
     <string name="auth_retry_session">Try again</string>
     <string name="auth_sign_out">Sign out</string>
 

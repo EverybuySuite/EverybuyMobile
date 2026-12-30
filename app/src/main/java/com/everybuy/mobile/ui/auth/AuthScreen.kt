@@ -47,6 +47,7 @@ import androidx.compose.material3.toPath
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -71,6 +72,8 @@ import com.everybuy.mobile.ui.components.VerticalSpacer
 import com.everybuy.mobile.ui.components.ExpressiveLoadingIndicator
 import com.everybuy.mobile.ui.theme.systemAnimationsEnabled
 
+val LocalChooseBusiness = androidx.compose.runtime.staticCompositionLocalOf<() -> Unit> { {} }
+
 @Composable
 fun AuthScreen(
     state: AuthState,
@@ -79,6 +82,8 @@ fun AuthScreen(
     font: AppFont,
     signIn: (String, String) -> Unit,
     verifyTotp: (String) -> Unit,
+    selectBusiness: (String) -> Unit = {},
+    chooseBusiness: () -> Unit = {},
     retrySession: () -> Unit,
     signOut: () -> Unit,
     setTheme: (AppTheme) -> Unit,
@@ -87,17 +92,36 @@ fun AuthScreen(
     deepLink: AuthDeepLink? = null,
     onDeepLinkHandled: () -> Unit = {},
 ) {
-    if (deepLink != null) {
-        when (deepLink) {
-            is AuthDeepLink.ResetPassword -> ResetPasswordScreen(deepLink.token, deepLink.error, onBackToSignIn = onDeepLinkHandled)
-            is AuthDeepLink.AcceptInvite -> InviteAcceptScreen(deepLink.token, onDone = onDeepLinkHandled)
+    when (deepLink) {
+        is AuthDeepLink.ResetPassword -> {
+            ResetPasswordScreen(deepLink.token, deepLink.error, onBackToSignIn = onDeepLinkHandled)
+            return
         }
+        is AuthDeepLink.AcceptInvite -> if (state is AuthState.SignedIn || state is AuthState.BusinessSelection || deepLink.invitationId == null) {
+            InviteAcceptScreen(deepLink.invitationId, onDone = {
+                onDeepLinkHandled()
+                retrySession()
+            })
+            return
+        }
+        is AuthDeepLink.App -> if (deepLink.verificationFailed) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = onDeepLinkHandled,
+                text = { Text("This verification link is invalid or expired. Request a new email from sign in.") },
+                confirmButton = { TextButton(onClick = onDeepLinkHandled) { Text("Close") } },
+            )
+        } else LaunchedEffect(deepLink) { onDeepLinkHandled() }
+        null -> Unit
+    }
+    if (state is AuthState.BusinessSelection) {
+        BusinessSelectionScreen(state, selectBusiness, retrySession, signOut)
         return
     }
     Box(Modifier.fillMaxSize()) {
         val current = state as? AuthState.SignedIn
         if (current != null) {
-            AuthenticatedApp(
+            key(current.user.id, current.business.id) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalChooseBusiness provides chooseBusiness) { BusinessViewModelScope { AuthenticatedApp(
                 user = current.user,
                 staff = current.staff,
                 theme = theme,
@@ -107,9 +131,10 @@ fun AuthScreen(
                 setTheme = setTheme,
                 setMaterialColors = setMaterialColors,
                 setFont = setFont,
-            )
+            ) } } }
         } else {
             AuthFlow(
+                pendingInvite = deepLink is AuthDeepLink.AcceptInvite,
                 state = state,
                 signIn = signIn,
                 verifyTotp = verifyTotp,
@@ -122,6 +147,7 @@ fun AuthScreen(
 
 @Composable
 private fun AuthFlow(
+    pendingInvite: Boolean,
     state: AuthState,
     signIn: (String, String) -> Unit,
     verifyTotp: (String) -> Unit,
@@ -130,6 +156,7 @@ private fun AuthFlow(
 ) {
     when (state) {
         else -> SignInScreen(
+            pendingInvite = pendingInvite,
             state = state,
             signIn = signIn,
             verifyTotp = verifyTotp,
@@ -185,6 +212,7 @@ private fun BrandMark() {
 
 @Composable
 private fun SignInScreen(
+    pendingInvite: Boolean,
     state: AuthState,
     signIn: (String, String) -> Unit,
     verifyTotp: (String) -> Unit,
@@ -194,6 +222,11 @@ private fun SignInScreen(
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var code by rememberSaveable { mutableStateOf("") }
+    var showSignUp by rememberSaveable { mutableStateOf(false) }
+    if (showSignUp) {
+        SignUpScreen { showSignUp = false }
+        return
+    }
     var showForgot by rememberSaveable { mutableStateOf(false) }
     if (showForgot) {
         ForgotPasswordScreen(onBack = { showForgot = false })
@@ -202,6 +235,7 @@ private fun SignInScreen(
     val colors = MaterialTheme.colorScheme
     AuthScreenLayout {
         AuthBrandHeader()
+        if (pendingInvite) Text("Sign in with the invited email address to review your invitation.")
         VerticalSpacer(24.dp)
         AuthFormCard {
                     when (state) {
@@ -267,6 +301,8 @@ private fun SignInScreen(
                                         Text(stringResource(R.string.auth_sign_in))
                                     }
                                 }
+                                TextButton(onClick = { showSignUp = true }) { Text("Create an account") }
+                                VerificationResend(email)
                                 TextButton(
                                     onClick = { showForgot = true },
                                     modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -306,7 +342,7 @@ private fun SignInScreen(
                                 Text(stringResource(R.string.auth_sign_out))
                             }
                         }
-                        is AuthState.SignedIn -> Unit
+                        is AuthState.SignedIn, is AuthState.BusinessSelection -> Unit
                     }
         }
     }
@@ -376,5 +412,20 @@ internal fun AuthFormCard(content: @Composable ColumnScope.() -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
             content = content,
         )
+    }
+}
+
+@Composable
+internal fun VerificationResend(
+    email: String,
+    viewModel: VerificationViewModel = androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel(),
+) {
+    val state by viewModel.state.collectAsState()
+    TextButton(onClick = { viewModel.resend(email) }, enabled = !state.sending && email.isNotBlank()) {
+        Text(if (state.sending) "Sending…" else "Resend verification email")
+    }
+    if (state.email == email.trim()) {
+        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        if (state.sentTo != null) Text("If your account needs verification, check your inbox.")
     }
 }

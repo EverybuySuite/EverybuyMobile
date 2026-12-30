@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-@HiltViewModel class AuthViewModel @Inject constructor(private val repository: AuthRepository, private val preferences: ThemePreferences) : ViewModel() {
+@HiltViewModel class AuthViewModel @Inject constructor(private val repository: AuthRepository, private val preferences: ThemePreferences, private val client: okhttp3.OkHttpClient) : ViewModel() {
     private val _state = MutableStateFlow<AuthState>(AuthState.Loading)
     val state = _state.asStateFlow()
     private val _theme = MutableStateFlow(preferences.initialValues.theme)
@@ -20,6 +20,7 @@ import javax.inject.Inject
     private val _materialColors = MutableStateFlow(preferences.initialValues.materialColors)
     val materialColors = _materialColors.asStateFlow()
     val font = preferences.font
+    private var sessionJob: kotlinx.coroutines.Job? = null
     init {
         viewModelScope.launch {
             _state.value = withContext(Dispatchers.IO) { repository.localStartupState() }
@@ -28,14 +29,51 @@ import javax.inject.Inject
         viewModelScope.launch { preferences.theme.collect { _theme.value = it } }
         viewModelScope.launch { preferences.materialColors.collect { _materialColors.value = it } }
     }
-    fun restore() = viewModelScope.launch {
+    private fun sessionAction(action: suspend () -> Unit) {
+        val previousJob = sessionJob
+        previousJob?.cancel()
+        sessionJob = viewModelScope.launch {
+            previousJob?.join()
+            action()
+        }
+    }
+    fun restore() = sessionAction {
         val previous = _state.value
         val restored = repository.restore()
-        _state.value = if (previous is AuthState.SignedIn && restored is AuthState.Error && restored.retrySession) previous else restored
+        _state.value = if ((previous is AuthState.SignedIn || previous is AuthState.BusinessSelection) && restored is AuthState.Error && restored.retrySession) {
+            if (previous is AuthState.BusinessSelection) previous.copy(error = restored.message) else previous
+        } else restored
     }
-    fun signIn(email: String, password: String) = viewModelScope.launch { _state.value = AuthState.SigningIn; _state.value = repository.signIn(email, password) }
-    fun verifyTotp(code: String) = viewModelScope.launch { _state.value = repository.verifyTotp(code) }
-    fun signOut() = viewModelScope.launch { repository.signOut(); _state.value = AuthState.SignedOut }
+    fun signIn(email: String, password: String) = sessionAction {
+        _state.value = AuthState.SigningIn
+        _state.value = repository.signIn(email, password)
+    }
+    fun verifyTotp(code: String) = sessionAction { _state.value = repository.verifyTotp(code) }
+    fun chooseBusiness() {
+        val current = _state.value as? AuthState.SignedIn ?: return
+        client.dispatcher.cancelAll()
+        _state.value = AuthState.BusinessSelection(current.user)
+        sessionAction {
+            repository.clearBusiness()
+            val restored = repository.restore()
+            _state.value = if (restored is AuthState.Error && restored.retrySession) {
+                AuthState.BusinessSelection(current.user, error = restored.message)
+            } else restored
+        }
+    }
+    fun signOut() {
+        client.dispatcher.cancelAll()
+        _state.value = AuthState.SignedOut
+        sessionAction { repository.signOut() }
+    }
+    fun selectBusiness(id: String) = sessionAction {
+        val previous = _state.value
+        _state.value = try { repository.selectBusiness(id) }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) {
+            if (previous is AuthState.BusinessSelection) previous.copy(error = "Couldn’t open this business. Refresh and try again.") else previous
+        }
+    }
     fun setTheme(theme: AppTheme) {
         _theme.value = theme
         viewModelScope.launch { preferences.set(theme) }

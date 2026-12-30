@@ -23,8 +23,8 @@ class AuthRecoveryTest {
     }
 
     @Test fun `parses invite deep links`() {
-        val link = parseAuthDeepLink("everybuy://invite/accept?token=deadbeef") as AuthDeepLink.AcceptInvite
-        assertEquals("deadbeef", link.token)
+        val link = parseAuthDeepLink("everybuy://invite/accept?id=deadbeef") as AuthDeepLink.AcceptInvite
+        assertEquals("deadbeef", link.invitationId)
     }
 
     @Test fun `rejects unrelated deep links`() {
@@ -57,9 +57,33 @@ class AuthRecoveryTest {
         assertEquals("token-1", reset["token"]?.jsonPrimitive?.content)
         assertEquals("a-long-password", reset["newPassword"]?.jsonPrimitive?.content)
 
-        val invite = AcceptInviteInput("token-2", "another-password").toJson()
-        assertEquals("token-2", invite["token"]?.jsonPrimitive?.content)
-        assertEquals("another-password", invite["password"]?.jsonPrimitive?.content)
-        assertTrue(invite.size == 2)
+        val invite = AcceptInviteInput("invite-2").toJson()
+        assertEquals("invite-2", invite["invitationId"]?.jsonPrimitive?.content)
+        assertEquals(1, invite.size)
+    }
+
+    @Test fun verificationCallbacks() {
+        assertEquals(AuthDeepLink.App(false), parseAuthDeepLink("everybuy://app"))
+        assertEquals(AuthDeepLink.App(true), parseAuthDeepLink("everybuy://app?error=INVALID_TOKEN"))
+        assertNull(parseAuthDeepLink("everybuy://app.evil"))
+        assertNull(parseAuthDeepLink("everybuy://reset-password?token=a&token=b"))
+        assertNull(parseAuthDeepLink("everybuy://reset-password?token=%zz"))
+    }
+
+    @Test fun invitationEmailRequiresConfiguredHost() {
+        val base = "https://api.example.org/api/v1/"
+        val path = "/organization/accept-invitation?id=a%2Fb"
+        assertEquals(AuthDeepLink.AcceptInvite("a/b"), parseAuthDeepLink("https://api.example.org$path", base))
+        assertNull(parseAuthDeepLink("https://other.example.org$path", base))
+        assertNull(parseAuthDeepLink("everybuy://invite/accept/other?id=1"))
+    }
+
+    @Test fun authErrorsGiveActionableGuidance() {
+        assertTrue(authRequestError(400, "Invalid redirectURL").contains("support"))
+        assertTrue(authRequestError(403, "Invalid origin: everybuy://app").contains("support"))
+        assertTrue(authRequestError(400, "Email already verified").contains("Sign in"))
+        assertTrue(authRequestError(403).contains("support"))
+        assertTrue(authRequestError(400).contains("email"))
+        assertTrue(authRequestError(429).contains("Wait"))
     }
 }

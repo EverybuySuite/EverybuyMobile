@@ -106,11 +106,11 @@ interface AdminSettingsApi {
 }
 
 interface AdminStaffApi {
-    @retrofit2.http.GET("staff") suspend fun staff(): List<StaffMemberDto>
-    @retrofit2.http.PATCH("staff/{staffId}") suspend fun update(@retrofit2.http.Path("staffId") staffId: String, @retrofit2.http.Body body: JsonObject): List<StaffMemberUpdateDto>
-    @retrofit2.http.GET("staff/invitations") suspend fun invitations(): List<StaffInvitationDto>
-    @retrofit2.http.POST("staff/invite") suspend fun invite(@retrofit2.http.Body body: JsonObject): InviteStaffResultDto
-    @retrofit2.http.DELETE("staff/invitations/{id}") suspend fun revoke(@retrofit2.http.Path("id") id: String): StaffInvitationDto
+    suspend fun staff(): List<StaffMemberDto>
+    suspend fun update(staffId: String, @retrofit2.http.Body body: JsonObject): List<StaffMemberUpdateDto>
+    suspend fun invitations(): List<StaffInvitationDto>
+    suspend fun invite(@retrofit2.http.Body body: JsonObject): InviteStaffResultDto
+    suspend fun revoke(id: String): StaffInvitationDto
 }
 
 interface AdminCatalogApi {
