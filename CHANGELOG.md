@@ -9,6 +9,14 @@ documented Git-history fallback and never includes unrelated **Unreleased** entr
 
 ## [Unreleased]
 
+### 2027-01-01 — Password-reset deep-link vulnerability fix (M-02 follow-up)
+- Replaced vulnerable `everybuy://reset-password` custom scheme with verified HTTPS Android App Link using authorized domain and strict host/path validation
+- Removed `everybuy://reset-password` intent filter from `AndroidManifest.xml`; added `https://${inviteHost}/reset-password` app link with autoVerify
+- Updated `AuthDeepLinks.parseAuthDeepLink()` to accept HTTPS `/reset-password?token=...` from authorized API host and reject untrusted hosts, paths, and schemes
+- Changed `RESET_PASSWORD_REDIRECT` from `"everybuy://reset-password"` to `"https://${BuildConfig.API_BASE_URL_HOST}/reset-password"`
+- Added regression tests accepting intended HTTPS reset link and rejecting untrusted hosts, paths, and schemes
+- Validation: `./gradlew --no-daemon assembleDebug lintDebug testDebugUnitTest` passed with zero errors and zero new warnings
+
 ### 2027-01-01 — Account/business settings, team roles and verification (M-09–M-11)
 - Split Settings into global account profile/security and active-business settings. Account password changes, 2FA enable/disable, passkey listing/removal, session review/revocation and account deletion use global endpoints. Sole-owner account-deletion blocks show clear guidance to transfer ownership or close the business first. Passkey enrollment still requires native WebAuthn registration work.
 - Added business profile updates and owner-only business close/archive with confirmation and role-aware visibility. Business closure returns the user to business selection. Removed hardcoded accent hex colors from Settings and used semantic theme tokens throughout.
