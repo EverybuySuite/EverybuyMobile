@@ -9,6 +9,13 @@ documented Git-history fallback and never includes unrelated **Unreleased** entr
 
 ## [Unreleased]
 
+### 2027-01-01 — Account/business settings, team roles and verification (M-09–M-11)
+- Split Settings into global account profile/security and active-business settings. Account password changes, 2FA enable/disable, passkey listing/removal, session review/revocation and account deletion use global endpoints. Sole-owner account-deletion blocks show clear guidance to transfer ownership or close the business first. Passkey enrollment still requires native WebAuthn registration work.
+- Added business profile updates and owner-only business close/archive with confirmation and role-aware visibility. Business closure returns the user to business selection. Removed hardcoded accent hex colors from Settings and used semantic theme tokens throughout.
+- Added centralized `BusinessPermissions` rules for roles (`owner`, `admin`, `manager`, `staff`), owner caps and settings/team controls.
+- Completed Team & Roles UI against Better Auth organization endpoints: invite send/resend/cancel with canonical lowercase roles, role changes, member removal, owner-only promotion of `admin` to `owner` with the two-owner cap, and ownership transfer. Unauthorized controls are hidden; ownership changes refresh `/me`.
+- Added tests for permission visibility, role/cap error mapping, organization adapter payloads and settings validation; kept launch/deep-link/business-isolation tests. Validation: `./gradlew --no-daemon assembleDebug lintDebug testDebugUnitTest` passed; 172 tests passed, lint clean and no compiler warnings. Live device checks across themes/fonts and two-business flows remain integration verification.
+
 ### 2026-12-29 — Business routing, selection and state isolation (M-06–M-08)
 - Operational requests capture the selected business when created and attach `/api/v1/businesses/:businessId/`. Requests without a selected membership or with a changed account/business are rejected; account, auth, profile and passkey routes stay global.
 - Replaced the production team API binding with Better Auth organization endpoints and explicit organization IDs. Full team role/ownership UI remains M-10.

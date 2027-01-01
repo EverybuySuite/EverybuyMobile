@@ -79,6 +79,7 @@ import androidx.window.core.layout.WindowSizeClass
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.everybuy.mobile.R
 import com.everybuy.mobile.data.AuthUser
+import com.everybuy.mobile.data.BusinessPermissions
 import com.everybuy.mobile.data.CustomerListItemDto
 import com.everybuy.mobile.data.StaffProfile
 import com.everybuy.mobile.ui.audit.AuditScreen
@@ -144,6 +145,7 @@ private fun screenTitleFor(route: String?): String = when (route) {
     "audit" -> stringResource(R.string.audit_title)
     "settings" -> stringResource(R.string.settings_title)
     "settings/profile" -> "Profile"
+    "settings/security" -> "Account security"
     "settings/appearance" -> "Appearance"
     "settings/updates" -> "App updates"
     "settings/shop" -> "Shop details"
@@ -189,10 +191,13 @@ private val mainRoutes = destinations.mapNotNull { it.route }.toSet()
 fun AuthenticatedApp(
     user: AuthUser,
     staff: StaffProfile,
+    businessName: String,
     theme: AppTheme,
     materialColors: Boolean,
     font: AppFont,
     onSignOut: () -> Unit,
+    onRefreshAccount: () -> Unit,
+    onChooseBusiness: () -> Unit,
     setTheme: (AppTheme) -> Unit,
     setMaterialColors: (Boolean) -> Unit,
     setFont: (AppFont) -> Unit,
@@ -275,6 +280,9 @@ fun AuthenticatedApp(
                         navController = navController,
                         user = user,
                         staff = staff,
+                        businessName = businessName,
+                        onRefreshAccount = onRefreshAccount,
+                        onChooseBusiness = onChooseBusiness,
                         theme = theme,
                         materialColors = materialColors,
                         font = font,
@@ -302,6 +310,9 @@ fun AuthenticatedApp(
                     navController = navController,
                     user = user,
                     staff = staff,
+                    businessName = businessName,
+                    onRefreshAccount = onRefreshAccount,
+                    onChooseBusiness = onChooseBusiness,
                     theme = theme,
                     materialColors = materialColors,
                     font = font,
@@ -584,6 +595,9 @@ private fun NavGraph(
     navController: androidx.navigation.NavHostController,
     user: AuthUser,
     staff: StaffProfile,
+    businessName: String,
+    onRefreshAccount: () -> Unit,
+    onChooseBusiness: () -> Unit,
     theme: AppTheme,
     materialColors: Boolean,
     font: AppFont,
@@ -610,6 +624,7 @@ private fun NavGraph(
         { scope, _ -> with(scope) { sharedAxisPopEnter(animationsEnabled, offsetPx, SETTINGS_SHARED_AXIS_DURATION_MS) } }
     val predictiveExitValue: (AnimatedContentTransitionScope<NavBackStackEntry>, Int) -> ExitTransition =
         { scope, _ -> with(scope) { sharedAxisPopExit(animationsEnabled, offsetPx, SETTINGS_SHARED_AXIS_DURATION_MS) } }
+    val isOwner = BusinessPermissions.normalizeRole(staff.role) == BusinessPermissions.ROLE_OWNER
     NavHost(
         navController,
         startDestination = "inventory",
@@ -624,7 +639,7 @@ private fun NavGraph(
     ) {
         composable("inventory") {
             InventoryScreen(
-                isOwner = staff.role == "Owner",
+                isOwner = isOwner,
                 onOpenSettings = onOpenSettings,
                 onSessionExpired = onSignOut,
                 onProductSelected = { navController.navigate("inventory/product/$it") },
@@ -669,22 +684,24 @@ private fun NavGraph(
                 userName = user.name.ifBlank { user.email },
                 userEmail = user.email,
                 role = staff.role,
+                businessName = businessName,
                 theme = theme,
                 onThemeChange = setTheme,
                 materialColors = materialColors,
                 onMaterialColorsChange = setMaterialColors,
                 font = font,
                 onFontChange = setFont,
-                isOwner = staff.role == "Owner",
                 onOpenProfile = { navController.navigate("settings/profile") },
                 onOpenAppearance = { navController.navigate("settings/appearance") },
                 onOpenUpdates = { navController.navigate("settings/updates") },
+                onOpenSecurity = { navController.navigate("settings/security") },
                 onOpenShop = { navController.navigate("settings/shop") },
                 onOpenTeam = { navController.navigate("settings/team") },
                 onOpenCatalog = { navController.navigate("settings/catalog") },
                 onOpenSuppliers = { navController.navigate("settings/suppliers") },
                 onSignOut = onSignOut,
                 onSessionExpired = onSignOut,
+                onBusinessClosed = onChooseBusiness,
                 updateState = updateState,
                 onUpdateChannelChange = updateViewModel::selectChannel,
                 onCheckForUpdates = updateViewModel::checkNow,
@@ -693,60 +710,167 @@ private fun NavGraph(
         }
         composable("settings/profile") {
             SettingsScreen(
-                userName = user.name.ifBlank { user.email }, userEmail = user.email, role = staff.role,
-                theme = theme, onThemeChange = setTheme, materialColors = materialColors,
-                onMaterialColorsChange = setMaterialColors, font = font, onFontChange = setFont,
-                isOwner = staff.role == "Owner",
-                onOpenProfile = {}, onOpenAppearance = {}, onOpenUpdates = {}, onOpenShop = {},
-                onOpenTeam = { navController.navigate("settings/team") }, onOpenCatalog = { navController.navigate("settings/catalog") },
-                onOpenSuppliers = { navController.navigate("settings/suppliers") }, onSignOut = onSignOut,
-                onSessionExpired = onSignOut, destination = "profile", updateState = updateState,
-                onUpdateChannelChange = updateViewModel::selectChannel, onCheckForUpdates = updateViewModel::checkNow,
+                userName = user.name.ifBlank { user.email },
+                userEmail = user.email,
+                role = staff.role,
+                businessName = businessName,
+                theme = theme,
+                onThemeChange = setTheme,
+                materialColors = materialColors,
+                onMaterialColorsChange = setMaterialColors,
+                font = font,
+                onFontChange = setFont,
+                onOpenProfile = {},
+                onOpenAppearance = {},
+                onOpenUpdates = {},
+                onOpenSecurity = {},
+                onOpenShop = {},
+                onOpenTeam = { navController.navigate("settings/team") },
+                onOpenCatalog = { navController.navigate("settings/catalog") },
+                onOpenSuppliers = { navController.navigate("settings/suppliers") },
+                onSignOut = onSignOut,
+                onSessionExpired = onSignOut,
+                onBusinessClosed = onChooseBusiness,
+                destination = "profile",
+                updateState = updateState,
+                onUpdateChannelChange = updateViewModel::selectChannel,
+                onCheckForUpdates = updateViewModel::checkNow,
+                onViewUpdate = updateViewModel::openPrompt,
+            )
+        }
+        composable("settings/security") {
+            SettingsScreen(
+                userName = user.name.ifBlank { user.email },
+                userEmail = user.email,
+                role = staff.role,
+                businessName = businessName,
+                theme = theme,
+                onThemeChange = setTheme,
+                materialColors = materialColors,
+                onMaterialColorsChange = setMaterialColors,
+                font = font,
+                onFontChange = setFont,
+                onOpenProfile = {},
+                onOpenAppearance = {},
+                onOpenUpdates = {},
+                onOpenSecurity = {},
+                onOpenShop = {},
+                onOpenTeam = { navController.navigate("settings/team") },
+                onOpenCatalog = { navController.navigate("settings/catalog") },
+                onOpenSuppliers = { navController.navigate("settings/suppliers") },
+                onSignOut = onSignOut,
+                onSessionExpired = onSignOut,
+                onBusinessClosed = onChooseBusiness,
+                destination = "security",
+                updateState = updateState,
+                onUpdateChannelChange = updateViewModel::selectChannel,
+                onCheckForUpdates = updateViewModel::checkNow,
                 onViewUpdate = updateViewModel::openPrompt,
             )
         }
         composable("settings/appearance") {
-            SettingsScreen(userName = user.name.ifBlank { user.email }, userEmail = user.email, role = staff.role,
-                theme = theme, onThemeChange = setTheme, materialColors = materialColors,
-                onMaterialColorsChange = setMaterialColors, font = font, onFontChange = setFont,
-                isOwner = staff.role == "Owner",
-                onOpenProfile = {}, onOpenAppearance = {}, onOpenUpdates = {}, onOpenShop = {},
-                onOpenTeam = { navController.navigate("settings/team") }, onOpenCatalog = { navController.navigate("settings/catalog") },
-                onOpenSuppliers = { navController.navigate("settings/suppliers") }, onSignOut = onSignOut,
-                onSessionExpired = onSignOut, destination = "appearance", updateState = updateState,
-                onUpdateChannelChange = updateViewModel::selectChannel, onCheckForUpdates = updateViewModel::checkNow,
-                onViewUpdate = updateViewModel::openPrompt)
+            SettingsScreen(
+                userName = user.name.ifBlank { user.email },
+                userEmail = user.email,
+                role = staff.role,
+                businessName = businessName,
+                theme = theme,
+                onThemeChange = setTheme,
+                materialColors = materialColors,
+                onMaterialColorsChange = setMaterialColors,
+                font = font,
+                onFontChange = setFont,
+                onOpenProfile = {},
+                onOpenAppearance = {},
+                onOpenUpdates = {},
+                onOpenSecurity = {},
+                onOpenShop = {},
+                onOpenTeam = { navController.navigate("settings/team") },
+                onOpenCatalog = { navController.navigate("settings/catalog") },
+                onOpenSuppliers = { navController.navigate("settings/suppliers") },
+                onSignOut = onSignOut,
+                onSessionExpired = onSignOut,
+                onBusinessClosed = onChooseBusiness,
+                destination = "appearance",
+                updateState = updateState,
+                onUpdateChannelChange = updateViewModel::selectChannel,
+                onCheckForUpdates = updateViewModel::checkNow,
+                onViewUpdate = updateViewModel::openPrompt,
+            )
         }
         composable("settings/updates") {
-            SettingsScreen(userName = user.name.ifBlank { user.email }, userEmail = user.email, role = staff.role,
-                theme = theme, onThemeChange = setTheme, materialColors = materialColors,
-                onMaterialColorsChange = setMaterialColors, font = font, onFontChange = setFont,
-                isOwner = staff.role == "Owner",
-                onOpenProfile = {}, onOpenAppearance = {}, onOpenUpdates = {}, onOpenShop = {},
-                onOpenTeam = { navController.navigate("settings/team") }, onOpenCatalog = { navController.navigate("settings/catalog") },
-                onOpenSuppliers = { navController.navigate("settings/suppliers") }, onSignOut = onSignOut,
-                onSessionExpired = onSignOut, destination = "updates", updateState = updateState,
-                onUpdateChannelChange = updateViewModel::selectChannel, onCheckForUpdates = updateViewModel::checkNow,
-                onViewUpdate = updateViewModel::openPrompt)
+            SettingsScreen(
+                userName = user.name.ifBlank { user.email },
+                userEmail = user.email,
+                role = staff.role,
+                businessName = businessName,
+                theme = theme,
+                onThemeChange = setTheme,
+                materialColors = materialColors,
+                onMaterialColorsChange = setMaterialColors,
+                font = font,
+                onFontChange = setFont,
+                onOpenProfile = {},
+                onOpenAppearance = {},
+                onOpenUpdates = {},
+                onOpenSecurity = {},
+                onOpenShop = {},
+                onOpenTeam = { navController.navigate("settings/team") },
+                onOpenCatalog = { navController.navigate("settings/catalog") },
+                onOpenSuppliers = { navController.navigate("settings/suppliers") },
+                onSignOut = onSignOut,
+                onSessionExpired = onSignOut,
+                onBusinessClosed = onChooseBusiness,
+                destination = "updates",
+                updateState = updateState,
+                onUpdateChannelChange = updateViewModel::selectChannel,
+                onCheckForUpdates = updateViewModel::checkNow,
+                onViewUpdate = updateViewModel::openPrompt,
+            )
         }
         composable("settings/shop") {
-            SettingsScreen(userName = user.name.ifBlank { user.email }, userEmail = user.email, role = staff.role,
-                theme = theme, onThemeChange = setTheme, materialColors = materialColors,
-                onMaterialColorsChange = setMaterialColors, font = font, onFontChange = setFont,
-                isOwner = staff.role == "Owner",
-                onOpenProfile = {}, onOpenAppearance = {}, onOpenUpdates = {}, onOpenShop = {},
-                onOpenTeam = { navController.navigate("settings/team") }, onOpenCatalog = { navController.navigate("settings/catalog") },
-                onOpenSuppliers = { navController.navigate("settings/suppliers") }, onSignOut = onSignOut,
-                onSessionExpired = onSignOut, destination = "shop", updateState = updateState,
-                onUpdateChannelChange = updateViewModel::selectChannel, onCheckForUpdates = updateViewModel::checkNow,
-                onViewUpdate = updateViewModel::openPrompt)
+            SettingsScreen(
+                userName = user.name.ifBlank { user.email },
+                userEmail = user.email,
+                role = staff.role,
+                businessName = businessName,
+                theme = theme,
+                onThemeChange = setTheme,
+                materialColors = materialColors,
+                onMaterialColorsChange = setMaterialColors,
+                font = font,
+                onFontChange = setFont,
+                onOpenProfile = {},
+                onOpenAppearance = {},
+                onOpenUpdates = {},
+                onOpenSecurity = {},
+                onOpenShop = {},
+                onOpenTeam = { navController.navigate("settings/team") },
+                onOpenCatalog = { navController.navigate("settings/catalog") },
+                onOpenSuppliers = { navController.navigate("settings/suppliers") },
+                onSignOut = onSignOut,
+                onSessionExpired = onSignOut,
+                onBusinessClosed = onChooseBusiness,
+                destination = "shop",
+                updateState = updateState,
+                onUpdateChannelChange = updateViewModel::selectChannel,
+                onCheckForUpdates = updateViewModel::checkNow,
+                onViewUpdate = updateViewModel::openPrompt,
+            )
         }
-        composable("settings/team") { TeamScreen(currentUserId = user.id, onSessionExpired = onSignOut) }
+        composable("settings/team") {
+            TeamScreen(
+                currentUserId = user.id,
+                currentRole = staff.role,
+                onSessionExpired = onSignOut,
+                onRefreshAccount = onRefreshAccount,
+            )
+        }
         composable("settings/catalog") { CatalogScreen(onSessionExpired = onSignOut) }
         composable("settings/suppliers") { SuppliersAdminScreen(onSessionExpired = onSignOut) }
         composable("movements") {
             StockMovementsScreen(
-                isOwner = staff.role == "Owner",
+                isOwner = isOwner,
                 onOpenSettings = onOpenSettings,
                 onSessionExpired = onSignOut,
                 onMovementSelected = { id -> navController.navigate("movements/$id") },
@@ -754,7 +878,7 @@ private fun NavGraph(
         }
         composable("movements/product/{productId}", arguments = listOf(navArgument("productId") { type = NavType.StringType })) { entry ->
             StockMovementsScreen(
-                isOwner = staff.role == "Owner",
+                isOwner = isOwner,
                 onOpenSettings = onOpenSettings,
                 onSessionExpired = onSignOut,
                 onMovementSelected = { id -> navController.navigate("movements/$id") },
@@ -866,7 +990,7 @@ private fun NavGraph(
             val stockTakeId = entry.arguments?.getString("stockTakeId")
             if (stockTakeId != null) StockTakeDetailScreen(
                 id = stockTakeId,
-                isOwner = staff.role == "Owner",
+                isOwner = isOwner,
                 currentUserId = user.id,
                 onBack = { navController.popBackStack() },
                 onEditProduct = { productId -> navController.navigate("inventory/product/$productId/edit") },
@@ -875,7 +999,7 @@ private fun NavGraph(
         }
         composable("inventory/product/{productId}", arguments = listOf(navArgument("productId") { type = NavType.StringType })) { entry ->
             val productId = entry.arguments?.getString("productId")
-            if (productId != null) ProductDetailScreen(productId, isOwner = staff.role == "Owner", onBack = { navController.popBackStack() }, onEdit = { navController.navigate("inventory/product/$productId/edit") }, onReceiveStock = { navController.navigate("inventory/product/$productId/receive") }, onViewMovements = { navController.navigate("movements/product/$productId") }, onSessionExpired = onSignOut)
+            if (productId != null) ProductDetailScreen(productId, isOwner = isOwner, onBack = { navController.popBackStack() }, onEdit = { navController.navigate("inventory/product/$productId/edit") }, onReceiveStock = { navController.navigate("inventory/product/$productId/receive") }, onViewMovements = { navController.navigate("movements/product/$productId") }, onSessionExpired = onSignOut)
         }
         composable("inventory/product/{productId}/receive", arguments = listOf(navArgument("productId") { type = NavType.StringType })) { entry ->
             val productId = entry.arguments?.getString("productId")

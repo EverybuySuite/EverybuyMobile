@@ -124,10 +124,13 @@ fun AuthScreen(
             androidx.compose.runtime.CompositionLocalProvider(LocalChooseBusiness provides chooseBusiness) { BusinessViewModelScope { AuthenticatedApp(
                 user = current.user,
                 staff = current.staff,
+                businessName = current.business.name,
                 theme = theme,
                 materialColors = materialColors,
                 font = font,
                 onSignOut = signOut,
+                onRefreshAccount = retrySession,
+                onChooseBusiness = chooseBusiness,
                 setTheme = setTheme,
                 setMaterialColors = setMaterialColors,
                 setFont = setFont,

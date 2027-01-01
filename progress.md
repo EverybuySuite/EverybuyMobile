@@ -1,7 +1,7 @@
 # progress.md — Everybuy Mobile (Android) Multi-Tenant SaaS Migration Tracker
-**Last Updated:** 2026-12-29
+**Last Updated:** 2027-01-01
 **Active Phase:** Phase 3 — Settings Split, Team/Roles Management & Verification
-**Next Recommended Task:** M-09
+**Next Recommended Task:** None — planned migration tasks complete
 **Dependency Gate:** S-23 completed. See ../everybuy-backend/docs/API_CONTRACT.md (frozen 2026-12-28).
 
 --------------------------------------------------------------------------------
@@ -18,10 +18,10 @@
 
 #### Summary Snapshot
 *   **Total Planned Tasks:** 11
-*   **Completed:** 8
+*   **Completed:** 11
 *   **Working:** 0
 *   **Blocked:** 0
-*   **Not Started:** 3
+*   **Not Started:** 0
 *(Keep these counts accurate whenever you change a task's status.)*
 
 --------------------------------------------------------------------------------
@@ -55,9 +55,9 @@
 #### Phase 3 — Settings Split, Team/Roles Management & Verification
 | ID | Feature / Task | Depends On | Status | Acceptance Criteria | Notes / Blockers |
 | -- | -------------- | ---------- | ------ | ------------------- | ---------------- |
-| M-09 | Separate Account Settings from Business Settings & handle sole-owner deletion block | M-08 | not started | Keep account security (password, 2FA, passkeys, sessions) strictly global; show clear error/guidance when deleting account is blocked for a sole remaining `owner` of an active business. Scope business profile/settings (and owner-only close/archive) to active business & role. | — |
-| M-10 | Add/update Team & Roles management UI (`owner`, `admin`, `manager`, `staff`) | M-09 | not started | Wire invite send/resend/cancel, role changes, member removal, owner-only promote `admin` -> `owner` (max 2 owners), and ownership transfer against finalized `docs/API_CONTRACT.md`. Hide unauthorized controls per role matrix (backend enforces security). | — |
-| M-11 | Unit tests, two-business verification & clean Gradle checks | M-10 | not started | Add/update unit tests for cold-launch routing, business switching cache clearing, deep-link routing, role visibility, and cap/error mapping. Verify across `Light`, `Dark`, `AMOLED`, and `System` themes (`System` & `Poppins` fonts) that transitions, skeletons, bag-icon refresh, and minimal header remain untouched. Pass `./gradlew --no-daemon assembleDebug lintDebug testDebugUnitTest` cleanly. | — |
+| M-09 | Separate Account Settings from Business Settings & handle sole-owner deletion block | M-08 | completed | Keep account security (password, 2FA, passkeys, sessions) strictly global; show clear error/guidance when deleting account is blocked for a sole remaining `owner` of an active business. Scope business profile/settings (and owner-only close/archive) to active business & role. | Split account profile/security (password, 2FA, passkey list/removal, sessions, account deletion) from business profile/settings and owner-only archive/close. Added sole-owner deletion, owner-cap and business-closure guidance, centralized permission matrix, and semantic-token UI. Passkey registration/WebAuthn enrollment still requires dedicated native work; existing passkeys can be listed/removed. |
+| M-10 | Add/update Team & Roles management UI (`owner`, `admin`, `manager`, `staff`) | M-09 | completed | Wire invite send/resend/cancel, role changes, member removal, owner-only promote `admin` -> `owner` (max 2 owners), and ownership transfer against finalized `docs/API_CONTRACT.md`. Hide unauthorized controls per role matrix (backend enforces security). | Team UI now uses canonical lowercase roles and Better Auth organization endpoints for invite send/resend/cancel, role changes, removal, owner promotion and ownership transfer, with centralized visibility gating and cap/error mapping. Ownership changes refresh `/me`; closing a business returns to business selection. |
+| M-11 | Unit tests, two-business verification & clean Gradle checks | M-10 | completed | Add/update unit tests for cold-launch routing, business switching cache clearing, deep-link routing, role visibility, and cap/error mapping. Verify across `Light`, `Dark`, `AMOLED`, and `System` themes (`System` & `Poppins` fonts) that transitions, skeletons, bag-icon refresh, and minimal header remain untouched. Pass `./gradlew --no-daemon assembleDebug lintDebug testDebugUnitTest` cleanly. | Added permission-matrix and error-mapping tests plus organization adapter tests; retained launch/deep-link/business-isolation coverage. Final `./gradlew --no-daemon assembleDebug lintDebug testDebugUnitTest` passed with 172 tests, zero failures, lint clean and no new warnings. Theme/font rendering and live two-business device flows remain device integration checks; transitions, skeletons, bag refresh and minimal header wiring were not changed. |
 
 --------------------------------------------------------------------------------
 

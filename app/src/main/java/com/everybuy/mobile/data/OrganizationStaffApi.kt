@@ -4,14 +4,23 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.Path
 import retrofit2.http.Query
 
-@Serializable data class OrganizationMember(val id: String, val userId: String, val role: String, val user: AuthUser)
+@Serializable data class OrganizationMember(
+    val id: String,
+    val userId: String,
+    val role: String,
+    val user: AuthUser,
+    val createdAt: String = "",
+)
 @Serializable data class OrganizationMembers(val members: List<OrganizationMember>)
+
 interface OrganizationApi {
     @GET("auth/organization/list-members") suspend fun members(@Query("organizationId") id: String): OrganizationMembers
     @GET("auth/organization/list-invitations") suspend fun invitations(@Query("organizationId") id: String): List<StaffInvitationDto>
@@ -21,39 +30,92 @@ interface OrganizationApi {
     @POST("auth/organization/cancel-invitation") suspend fun cancel(@Body body: JsonObject): JsonObject
 }
 
-/** Adapts the existing team screen to canonical organization membership operations. */
-class OrganizationStaffApi(private val api: OrganizationApi, private val store: AuthSessionStore) : AdminStaffApi {
+/** Business profile, archival and ownership endpoints addressed by explicit business ID. */
+interface BusinessAdminApi {
+    @PATCH("businesses/{businessId}")
+    suspend fun update(@Path("businessId") businessId: String, @Body body: JsonObject): JsonObject
+
+    @DELETE("businesses/{businessId}")
+    suspend fun archive(@Path("businessId") businessId: String): JsonObject
+
+    @POST("businesses/{businessId}/owners/{userId}/promote")
+    suspend fun promoteOwner(@Path("businessId") businessId: String, @Path("userId") userId: String): JsonObject
+
+    @POST("businesses/{businessId}/transfer/{userId}")
+    suspend fun transferOwnership(@Path("businessId") businessId: String, @Path("userId") userId: String): JsonObject
+}
+
+/** Adapts the canonical organization membership APIs to the app's team contract. */
+class OrganizationStaffApi(
+    private val api: OrganizationApi,
+    private val businessApi: BusinessAdminApi,
+    private val store: AuthSessionStore,
+) : AdminStaffApi {
     private fun business() = requireNotNull(store.readAuthSnapshot()?.activeBusinessId) { "Choose a business first." }
+
     override suspend fun staff(): List<StaffMemberDto> = api.members(business()).members.map {
-        StaffMemberDto(it.id, it.userId, it.user.name, it.user.email, it.role)
+        StaffMemberDto(
+            staffId = it.id,
+            userId = it.userId,
+            name = it.user.name,
+            email = it.user.email,
+            role = BusinessPermissions.normalizeRole(it.role) ?: it.role,
+            createdAt = it.createdAt,
+        )
     }
-    override suspend fun invitations() = api.invitations(business())
-    override suspend fun invite(body: JsonObject): InviteStaffResultDto {
-        val email = body.getValue("email").jsonPrimitive.content
+
+    override suspend fun invitations(): List<StaffInvitationDto> = api.invitations(business()).map {
+        it.copy(role = BusinessPermissions.normalizeRole(it.role) ?: it.role)
+    }
+
+    override suspend fun invite(email: String, role: String, resend: Boolean): InviteStaffResultDto {
+        val canonical = requireAssignableRole(role)
+        require(canonical != BusinessPermissions.ROLE_OWNER) {
+            "Use business ownership management to assign an owner."
+        }
         api.invite(buildJsonObject {
             put("organizationId", JsonPrimitive(business()))
-            put("email", JsonPrimitive(email))
-            put("role", JsonPrimitive("staff"))
+            put("email", JsonPrimitive(email.trim()))
+            put("role", JsonPrimitive(canonical))
+            if (resend) put("resend", JsonPrimitive(true))
         })
-        return InviteStaffResultDto(email = email)
+        return InviteStaffResultDto(email = email.trim(), role = canonical)
     }
-    override suspend fun update(staffId: String, body: JsonObject): List<StaffMemberUpdateDto> {
-        val id = business()
-        val role = body["role"]?.jsonPrimitive?.content?.lowercase()
-        require(role != "owner") { "Use business ownership management to assign an owner." }
-        require(body["active"] != JsonPrimitive(true)) { "Invite this person again to restore access." }
-        val removing = body["active"] == JsonPrimitive(false)
-        val payload = buildJsonObject {
-            put("organizationId", JsonPrimitive(id))
-            put(if (removing) "memberIdOrEmail" else "memberId", JsonPrimitive(staffId))
-            role?.let { put("role", JsonPrimitive(it)) }
+
+    override suspend fun updateRole(memberId: String, role: String): StaffMemberUpdateDto? {
+        val canonical = requireAssignableRole(role)
+        require(canonical != BusinessPermissions.ROLE_OWNER) {
+            "Use business ownership management to assign an owner."
         }
-        if (removing) api.remove(payload) else api.update(payload)
-        return listOf(StaffMemberUpdateDto(staffId, role = role ?: "staff", active = !removing))
+        api.update(buildJsonObject {
+            put("organizationId", JsonPrimitive(business()))
+            put("memberId", JsonPrimitive(memberId))
+            put("role", JsonPrimitive(canonical))
+        })
+        return StaffMemberUpdateDto(staffId = memberId, role = canonical)
     }
-    override suspend fun revoke(id: String): StaffInvitationDto {
-        require(invitations().any { it.id == id }) { "This invitation is not in the active business." }
+
+    override suspend fun removeMember(memberId: String): StaffMemberUpdateDto? {
+        api.remove(buildJsonObject {
+            put("organizationId", JsonPrimitive(business()))
+            put("memberIdOrEmail", JsonPrimitive(memberId))
+        })
+        return StaffMemberUpdateDto(staffId = memberId, active = false)
+    }
+
+    override suspend fun revokeInvitation(id: String): StaffInvitationDto {
         api.cancel(buildJsonObject { put("invitationId", JsonPrimitive(id)) })
-        return StaffInvitationDto(id, status = "canceled")
+        return StaffInvitationDto(id = id, status = "canceled")
     }
+
+    override suspend fun promoteOwner(userId: String) {
+        businessApi.promoteOwner(business(), userId)
+    }
+
+    override suspend fun transferOwnership(userId: String) {
+        businessApi.transferOwnership(business(), userId)
+    }
+
+    private fun requireAssignableRole(role: String): String =
+        BusinessPermissions.normalizeRole(role) ?: error("Choose a valid business role.")
 }

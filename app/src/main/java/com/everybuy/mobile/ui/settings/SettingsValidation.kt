@@ -1,5 +1,6 @@
 package com.everybuy.mobile.ui.settings
 
+import com.everybuy.mobile.data.BusinessPermissions
 import com.everybuy.mobile.data.ShopSettingsDto
 import com.everybuy.mobile.data.StaffInvitationDto
 
@@ -37,11 +38,16 @@ fun validateProfileName(name: String): String? {
     return null
 }
 
-fun validateStaffInvite(name: String, email: String): String? {
-    if (name.trim().isEmpty()) return "Enter the staff member’s name."
-    if (name.trim().length > PROFILE_NAME_MAX) return "Keep the name to $PROFILE_NAME_MAX characters or fewer."
+fun validateBusinessName(name: String): String? {
+    if (name.trim().isEmpty()) return "Enter a business name."
+    if (name.trim().length > SHOP_NAME_MAX) return "Keep the business name to $SHOP_NAME_MAX characters or fewer."
+    return null
+}
+
+fun validateTeamInvite(email: String, role: String): String? {
     if (email.trim().isEmpty()) return "Enter an email address."
     if (!emailPattern.matches(email.trim())) return "Enter a valid email address."
+    if (BusinessPermissions.normalizeRole(role) == null) return "Choose a valid role."
     return null
 }
 
@@ -51,7 +57,10 @@ fun pendingInvitations(invitations: List<StaffInvitationDto>): List<StaffInvitat
 /** Reads the first-present value so a null shop row still renders safely. */
 fun shopValue(value: String?, fallback: String = "—"): String = value?.takeIf { it.isNotBlank() } ?: fallback
 
-fun shopSettingsInput(shop: ShopSettingsDto): com.everybuy.mobile.data.UpdateShopSettingsInput =
+fun shopSettingsInput(
+    shop: ShopSettingsDto,
+    includeWeeklyReport: Boolean = false,
+): com.everybuy.mobile.data.UpdateShopSettingsInput =
     com.everybuy.mobile.data.UpdateShopSettingsInput(
         name = shop.name,
         address = shop.address,
@@ -59,4 +68,5 @@ fun shopSettingsInput(shop: ShopSettingsDto): com.everybuy.mobile.data.UpdateSho
         currency = shop.currency,
         timezone = shop.timezone,
         receiptFooter = shop.receiptFooter,
+        weeklyReportEnabled = shop.weeklyReportEnabled.takeIf { includeWeeklyReport },
     )

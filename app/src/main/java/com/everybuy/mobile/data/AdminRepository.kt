@@ -17,6 +17,7 @@ import javax.inject.Singleton
     val phone: String? = null,
     val currency: String = "NGN",
     val timezone: String = "Africa/Lagos",
+    val weeklyReportEnabled: Boolean = true,
     val receiptFooter: String? = null,
 )
 
@@ -27,6 +28,7 @@ data class UpdateShopSettingsInput(
     val currency: String,
     val timezone: String,
     val receiptFooter: String?,
+    val weeklyReportEnabled: Boolean? = null,
 ) {
     fun toJson(): JsonObject = buildJsonObject {
         put("name", JsonPrimitive(name))
@@ -35,6 +37,8 @@ data class UpdateShopSettingsInput(
         put("currency", JsonPrimitive(currency))
         put("timezone", JsonPrimitive(timezone))
         put("receiptFooter", receiptFooter?.let { JsonPrimitive(it) } ?: JsonNull)
+        // Only an owner may send this field; callers omit it for other roles.
+        weeklyReportEnabled?.let { put("weeklyReportEnabled", JsonPrimitive(it)) }
     }
 }
 
@@ -43,7 +47,7 @@ data class UpdateShopSettingsInput(
     val userId: String = "",
     val name: String = "",
     val email: String = "",
-    val role: String = "Staff",
+    val role: String = BusinessPermissions.ROLE_STAFF,
     val active: Boolean = true,
     val createdAt: String = "",
 )
@@ -51,7 +55,7 @@ data class UpdateShopSettingsInput(
 @Serializable data class StaffMemberUpdateDto(
     @SerialName("id") val staffId: String,
     val userId: String = "",
-    val role: String = "Staff",
+    val role: String = BusinessPermissions.ROLE_STAFF,
     val active: Boolean = true,
 )
 
@@ -59,6 +63,7 @@ data class UpdateShopSettingsInput(
     val id: String,
     val name: String = "",
     val email: String = "",
+    val role: String = BusinessPermissions.ROLE_STAFF,
     val status: String = "pending",
     val createdBy: String = "",
     val expiresAt: String = "",
@@ -68,21 +73,12 @@ data class UpdateShopSettingsInput(
     val pending: Boolean get() = status == "pending" || status == "processing"
 }
 
-@Serializable data class InviteStaffResultDto(val message: String = "", val email: String = "", val expiresAt: String = "")
-
-data class UpdateStaffInput(val role: String? = null, val active: Boolean? = null) {
-    fun toJson(): JsonObject = buildJsonObject {
-        role?.let { put("role", JsonPrimitive(it)) }
-        active?.let { put("active", JsonPrimitive(it)) }
-    }
-}
-
-data class InviteStaffInput(val name: String, val email: String) {
-    fun toJson(): JsonObject = buildJsonObject {
-        put("name", JsonPrimitive(name))
-        put("email", JsonPrimitive(email))
-    }
-}
+@Serializable data class InviteStaffResultDto(
+    val message: String = "",
+    val email: String = "",
+    val role: String = BusinessPermissions.ROLE_STAFF,
+    val expiresAt: String = "",
+)
 
 data class NamedInput(val name: String) {
     fun toJson(): JsonObject = buildJsonObject { put("name", JsonPrimitive(name)) }
@@ -107,10 +103,13 @@ interface AdminSettingsApi {
 
 interface AdminStaffApi {
     suspend fun staff(): List<StaffMemberDto>
-    suspend fun update(staffId: String, @retrofit2.http.Body body: JsonObject): List<StaffMemberUpdateDto>
     suspend fun invitations(): List<StaffInvitationDto>
-    suspend fun invite(@retrofit2.http.Body body: JsonObject): InviteStaffResultDto
-    suspend fun revoke(id: String): StaffInvitationDto
+    suspend fun invite(email: String, role: String, resend: Boolean = false): InviteStaffResultDto
+    suspend fun updateRole(memberId: String, role: String): StaffMemberUpdateDto?
+    suspend fun removeMember(memberId: String): StaffMemberUpdateDto?
+    suspend fun revokeInvitation(id: String): StaffInvitationDto
+    suspend fun promoteOwner(userId: String)
+    suspend fun transferOwnership(userId: String)
 }
 
 interface AdminCatalogApi {
@@ -127,12 +126,13 @@ interface AdminSuppliersApi {
 }
 
 interface ProfileApi {
-    @retrofit2.http.PATCH("me") suspend fun updateName(@retrofit2.http.Body body: JsonObject): List<JsonObject>
+    @retrofit2.http.PATCH("me") suspend fun updateName(@retrofit2.http.Body body: JsonObject): JsonObject
 }
 
 @Singleton class AdminRepository @Inject constructor(
     private val settingsApi: AdminSettingsApi,
     private val staffApi: AdminStaffApi,
+    private val businessApi: BusinessAdminApi,
     private val catalogApi: AdminCatalogApi,
     private val catalogReadApi: CatalogApi,
     private val suppliersApi: AdminSuppliersApi,
@@ -140,14 +140,23 @@ interface ProfileApi {
 ) {
     suspend fun shop(): ShopSettingsDto = settingsApi.shop()
     suspend fun updateShop(id: String, input: UpdateShopSettingsInput): ShopSettingsDto = settingsApi.updateShop(id, input.toJson())
-    suspend fun updateName(name: String) { profileApi.updateName(NamedInput(name).toJson()) }
+    suspend fun updateName(name: String) { profileApi.updateName(NamedInput(name.trim()).toJson()) }
+
+    suspend fun updateBusinessName(businessId: String, name: String): JsonObject =
+        businessApi.update(businessId, NamedInput(name.trim()).toJson())
+    suspend fun archiveBusiness(businessId: String): JsonObject = businessApi.archive(businessId)
 
     suspend fun staff(): List<StaffMemberDto> = staffApi.staff()
-    suspend fun updateStaff(staffId: String, input: UpdateStaffInput): StaffMemberUpdateDto? =
-        staffApi.update(staffId, input.toJson()).firstOrNull()
     suspend fun invitations(): List<StaffInvitationDto> = staffApi.invitations()
-    suspend fun inviteStaff(name: String, email: String): InviteStaffResultDto = staffApi.invite(InviteStaffInput(name, email).toJson())
-    suspend fun revokeInvitation(id: String): StaffInvitationDto = staffApi.revoke(id)
+    suspend fun inviteStaff(email: String, role: String, resend: Boolean = false): InviteStaffResultDto =
+        staffApi.invite(email, role, resend)
+    suspend fun updateStaffRole(memberId: String, role: String): StaffMemberUpdateDto? =
+        staffApi.updateRole(memberId, role)
+    suspend fun removeStaffMember(memberId: String): StaffMemberUpdateDto? =
+        staffApi.removeMember(memberId)
+    suspend fun revokeInvitation(id: String): StaffInvitationDto = staffApi.revokeInvitation(id)
+    suspend fun promoteOwner(userId: String) = staffApi.promoteOwner(userId)
+    suspend fun transferOwnership(userId: String) = staffApi.transferOwnership(userId)
 
     suspend fun categories(): List<CategoryDto> = catalogReadApi.categories()
     suspend fun brands(): List<BrandDto> = catalogReadApi.brands()

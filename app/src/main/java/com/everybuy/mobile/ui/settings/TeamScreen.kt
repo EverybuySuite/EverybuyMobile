@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Refresh
+import com.everybuy.mobile.ui.components.ConnectedButtonGroup
 import com.everybuy.mobile.ui.components.EverybuyNestedScreen
 import com.everybuy.mobile.ui.components.SkeletonListPane
 import com.everybuy.mobile.ui.components.GlassAlertDialog as AlertDialog
@@ -58,52 +59,67 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.everybuy.mobile.core.util.formatLagosDate
+import com.everybuy.mobile.data.BusinessPermissions
 import com.everybuy.mobile.data.StaffInvitationDto
 import com.everybuy.mobile.data.StaffMemberDto
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun TeamScreen(
     currentUserId: String,
+    currentRole: String,
     onSessionExpired: () -> Unit,
+    onRefreshAccount: () -> Unit,
     viewModel: TeamViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
     val refreshing by viewModel.refreshing.collectAsState()
     var showInvite by rememberSaveable { mutableStateOf(false) }
     var roleTarget by remember { mutableStateOf<StaffMemberDto?>(null) }
-    var activeTarget by remember { mutableStateOf<StaffMemberDto?>(null) }
-    var revokeTarget by remember { mutableStateOf<StaffInvitationDto?>(null) }
+    var removeTarget by remember { mutableStateOf<StaffMemberDto?>(null) }
+    var promoteTarget by remember { mutableStateOf<StaffMemberDto?>(null) }
+    var transferTarget by remember { mutableStateOf<StaffMemberDto?>(null) }
+    var cancelTarget by remember { mutableStateOf<StaffInvitationDto?>(null) }
+
+    val actorRole = BusinessPermissions.normalizeRole(currentRole)
+    val canManageTeam = BusinessPermissions.canManageTeam(actorRole)
+    val assignableRoles = remember(actorRole) { BusinessPermissions.assignableRoles(actorRole) }
 
     RefreshOnResume { viewModel.refresh() }
     ReportShellRefreshing(refreshing)
     LaunchedEffect(state) { if (state is TeamState.SessionExpired) onSessionExpired() }
     val ready = state as? TeamState.Ready
     LaunchedEffect(ready?.inviteSent) { if (ready?.inviteSent == true) showInvite = false }
+    LaunchedEffect(ready?.requiresAccountRefresh) {
+        if (ready?.requiresAccountRefresh == true) {
+            onRefreshAccount()
+            viewModel.accountRefreshed()
+        }
+    }
 
     EverybuyNestedScreen(
         subtitle = "Roles, access and invitations",
         actions = { IconButton(onClick = { viewModel.refresh() }) { Icon(Icons.Rounded.Refresh, contentDescription = "Refresh team") } },
         floatingActionButton = {
-        if (ready != null) {
-            Button(onClick = { viewModel.clearFeedback(); showInvite = true }) {
-                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
-                Text("Invite staff")
-            }
+            if (ready != null && canManageTeam && assignableRoles.isNotEmpty()) {
+                Button(onClick = { viewModel.clearFeedback(); showInvite = true }) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
+                    Text("Invite member")
+                }
             }
         },
     ) { insets ->
         Box(Modifier.fillMaxSize().padding(insets)) {
             when (val current = state) {
                 TeamState.Loading -> SkeletonListPane(
-                showSearch = false,
-                showChips = false,
-                showSectionHeader = true,
-                rows = 5,
-            )
+                    showSearch = false,
+                    showChips = false,
+                    showSectionHeader = true,
+                    rows = 5,
+                )
                 TeamState.SessionExpired -> Text("Your session has expired.", Modifier.padding(24.dp))
                 is TeamState.Forbidden -> Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Text(current.message, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text("Ask an owner to manage the team.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+                    Text("Ask an owner or admin to review the team.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
                 }
                 is TeamState.Failed -> Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Text(current.message, color = MaterialTheme.colorScheme.error)
@@ -111,11 +127,16 @@ import com.everybuy.mobile.data.StaffMemberDto
                 }
                 is TeamState.Ready -> TeamContent(
                     state = current,
+                    actorRole = actorRole,
                     currentUserId = currentUserId,
+                    canManageTeam = canManageTeam,
                     onInvite = { viewModel.clearFeedback(); showInvite = true },
                     onRole = { roleTarget = it },
-                    onActive = { activeTarget = it },
-                    onRevoke = { revokeTarget = it },
+                    onRemove = { removeTarget = it },
+                    onPromote = { promoteTarget = it },
+                    onTransfer = { transferTarget = it },
+                    onResend = { viewModel.resendInvitation(it) },
+                    onCancel = { cancelTarget = it },
                     onDismissFeedback = { viewModel.clearFeedback() },
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -126,107 +147,198 @@ import com.everybuy.mobile.data.StaffMemberDto
     if (showInvite && ready != null) {
         InviteDialog(
             inviting = ready.inviting,
+            roles = assignableRoles,
             error = ready.actionError,
             onDismiss = { if (!ready.inviting) { showInvite = false; viewModel.clearFeedback() } },
-            onConfirm = { name, email -> viewModel.invite(name, email) },
+            onConfirm = { email, role -> viewModel.invite(email, role) },
         )
     }
     roleTarget?.let { member ->
+        val options = BusinessPermissions.changeableRoles(actorRole, member.role, isSelf(member.userId, currentUserId))
         ChoiceDialog(
-            title = "Role for ${member.name}",
-            message = "Owners can manage the team and settings. Staff can use the shop workflows.",
-            options = listOf("Staff", "Owner"),
-            current = member.role,
+            title = "Role for ${member.name.ifBlank { member.email }}",
+            message = roleHelpText(),
+            options = options,
+            current = BusinessPermissions.normalizeRole(member.role).orEmpty(),
             onDismiss = { roleTarget = null },
             onSelect = { role -> roleTarget = null; viewModel.setRole(member, role) },
         )
     }
-    activeTarget?.let { member ->
-        val deactivating = member.active
+    removeTarget?.let { member ->
         AlertDialog(
-            onDismissRequest = { activeTarget = null },
-            title = { Text(if (deactivating) "Deactivate ${member.name}?" else "Reactivate ${member.name}?") },
-            text = { Text(if (deactivating) "They will no longer be able to use the shop. Their records are kept." else "They will be able to use the shop again.") },
-            confirmButton = { Button(onClick = { activeTarget = null; viewModel.setActive(member, !member.active) }) { Text(if (deactivating) "Deactivate" else "Reactivate") } },
-            dismissButton = { TextButton(onClick = { activeTarget = null }) { Text("Cancel") } },
+            onDismissRequest = { removeTarget = null },
+            title = { Text("Remove ${member.name.ifBlank { member.email }}?") },
+            text = { Text("They will lose access to this business immediately. Their historical records stay in place.") },
+            confirmButton = {
+                Button(
+                    onClick = { removeTarget = null; viewModel.removeMember(member) },
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                ) { Text("Remove") }
+            },
+            dismissButton = { TextButton(onClick = { removeTarget = null }) { Text("Cancel") } },
         )
     }
-    revokeTarget?.let { invitation ->
+    promoteTarget?.let { member ->
         AlertDialog(
-            onDismissRequest = { revokeTarget = null },
-            title = { Text("Revoke invitation?") },
+            onDismissRequest = { promoteTarget = null },
+            title = { Text("Make ${member.name.ifBlank { member.email }} an owner?") },
+            text = { Text("Owners can manage the business, transfer ownership and close the business. A business can have at most 2 owners.") },
+            confirmButton = { Button(onClick = { promoteTarget = null; viewModel.promoteOwner(member) }) { Text("Make owner") } },
+            dismissButton = { TextButton(onClick = { promoteTarget = null }) { Text("Cancel") } },
+        )
+    }
+    transferTarget?.let { member ->
+        AlertDialog(
+            onDismissRequest = { transferTarget = null },
+            title = { Text("Transfer ownership?") },
+            text = { Text("${member.name.ifBlank { member.email }} becomes the owner of this business and you become an admin. This takes effect immediately.") },
+            confirmButton = {
+                Button(
+                    onClick = { transferTarget = null; viewModel.transferOwnership(member) },
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                ) { Text("Transfer ownership") }
+            },
+            dismissButton = { TextButton(onClick = { transferTarget = null }) { Text("Cancel") } },
+        )
+    }
+    cancelTarget?.let { invitation ->
+        AlertDialog(
+            onDismissRequest = { cancelTarget = null },
+            title = { Text("Cancel invitation?") },
             text = { Text("The invitation sent to ${invitation.email} will stop working.") },
-            confirmButton = { Button(onClick = { revokeTarget = null; viewModel.revoke(invitation) }) { Text("Revoke") } },
-            dismissButton = { TextButton(onClick = { revokeTarget = null }) { Text("Cancel") } },
+            confirmButton = { Button(onClick = { cancelTarget = null; viewModel.revokeInvitation(invitation) }) { Text("Cancel invitation") } },
+            dismissButton = { TextButton(onClick = { cancelTarget = null; viewModel.clearFeedback() }) { Text("Keep it") } },
         )
     }
 }
 
+private fun isSelf(userId: String, currentUserId: String): Boolean = userId.isNotBlank() && userId == currentUserId
+
+private fun roleHelpText(): String =
+    "Owners manage settings, team and business closure. Admins manage staff, settings and reports. " +
+        "Managers handle day-to-day operations and team read access. Staff use frontline workflows."
+
 @Composable private fun TeamContent(
     state: TeamState.Ready,
+    actorRole: String?,
     currentUserId: String,
+    canManageTeam: Boolean,
     onInvite: () -> Unit,
     onRole: (StaffMemberDto) -> Unit,
-    onActive: (StaffMemberDto) -> Unit,
-    onRevoke: (StaffInvitationDto) -> Unit,
+    onRemove: (StaffMemberDto) -> Unit,
+    onPromote: (StaffMemberDto) -> Unit,
+    onTransfer: (StaffMemberDto) -> Unit,
+    onResend: (StaffInvitationDto) -> Unit,
+    onCancel: (StaffInvitationDto) -> Unit,
     onDismissFeedback: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxWidth()
-            .fillMaxHeight()
-            .widthIn(max = 840.dp)
-            .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        item {
-            Text(
-                "${state.members.count { it.active }} active of ${state.members.size} shop member${if (state.members.size == 1) "" else "s"}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 10.dp),
-            )
-        }
-        if (state.notice != null) item { FeedbackCard(state.notice, false, onDismissFeedback) }
-        if (state.actionError != null) item { FeedbackCard(state.actionError, true, onDismissFeedback) }
-        if (state.members.isEmpty()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight()
+                .widthIn(max = 840.dp)
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             item {
-                SectionCard(title = "No shop members yet", subtitle = "Invite a staff member to get started.") {
-                    TextButton(onClick = onInvite) { Text("Invite staff") }
-                }
-            }
-        } else {
-            items(state.members, key = { it.staffId }) { member ->
-                MemberCard(
-                    member = member,
-                    isSelf = member.userId == currentUserId,
-                    busy = state.busyStaffId == member.staffId,
-                    onRole = { onRole(member) },
-                    onActive = { onActive(member) },
+                Text(
+                    "${state.members.size} member${if (state.members.size == 1) "" else "s"} · ${state.ownerCount} of ${BusinessPermissions.MAX_OWNERS_PER_BUSINESS} owners",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 10.dp),
                 )
             }
-        }
-        item {
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Pending invitations", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text("Expire after 24 hours", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (!canManageTeam) {
+                item {
+                    Text("Your role can view the team but can’t change members or invitations.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
-        }
-        if (state.pendingInvites.isEmpty()) {
-            item { Text("No pending invitations.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        } else {
-            items(state.pendingInvites, key = { it.id }) { invitation ->
-                InvitationCard(invitation, revoking = state.revokingId == invitation.id) { onRevoke(invitation) }
+            if (state.notice != null) item { FeedbackCard(state.notice, false, onDismissFeedback) }
+            if (state.actionError != null) item { FeedbackCard(state.actionError, true, onDismissFeedback) }
+            if (state.members.isEmpty()) {
+                item {
+                    SectionCard(title = "No business members yet", subtitle = "Invite a team member to get started.") {
+                        if (canManageTeam) TextButton(onClick = onInvite) { Text("Invite member") }
+                    }
+                }
+            } else {
+                items(state.members, key = { it.staffId }) { member ->
+                    val self = isSelf(member.userId, currentUserId)
+                    val normalized = BusinessPermissions.normalizeRole(member.role)
+                    val changeable = BusinessPermissions.changeableRoles(actorRole, member.role, self)
+                    val canRemove = BusinessPermissions.canRemoveMember(actorRole, member.role, self)
+                    val ownerEligible = !self &&
+                        BusinessPermissions.normalizeRole(actorRole) == BusinessPermissions.ROLE_OWNER &&
+                        normalized == BusinessPermissions.ROLE_ADMIN &&
+                        member.userId.isNotBlank()
+                    val capReached = state.ownerCount >= BusinessPermissions.MAX_OWNERS_PER_BUSINESS
+                    val canTransfer = BusinessPermissions.canTransferOwnership(actorRole, member.role, self)
+                    MemberCard(
+                        member = member,
+                        isSelf = self,
+                        busy = state.busyStaffId == member.staffId,
+                        canChangeRole = changeable.isNotEmpty(),
+                        canRemove = canRemove,
+                        showPromote = ownerEligible,
+                        promoteEnabled = ownerEligible && !capReached,
+                        promoteCapReached = ownerEligible && capReached,
+                        canTransfer = canTransfer,
+                        onRole = { onRole(member) },
+                        onRemove = { onRemove(member) },
+                        onPromote = { onPromote(member) },
+                        onTransfer = { onTransfer(member) },
+                    )
+                }
             }
+            item {
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Pending invitations", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Expire after 24 hours", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (state.pendingInvites.isEmpty()) {
+                item { Text("No pending invitations.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            } else {
+                items(state.pendingInvites, key = { it.id }) { invitation ->
+                    InvitationCard(
+                        invitation = invitation,
+                        resending = state.resendingId == invitation.id,
+                        cancelling = state.revokingId == invitation.id,
+                        canResend = canManageTeam && BusinessPermissions.canInviteRole(actorRole, invitation.role),
+                        canCancel = canManageTeam,
+                        onResend = { onResend(invitation) },
+                        onCancel = { onCancel(invitation) },
+                    )
+                }
+            }
+            item { Text("", modifier = Modifier.padding(bottom = 12.dp)) }
         }
-        item { Text("", modifier = Modifier.padding(bottom = 12.dp)) }
-    }
     }
 }
 
-@Composable private fun MemberCard(member: StaffMemberDto, isSelf: Boolean, busy: Boolean, onRole: () -> Unit, onActive: () -> Unit) {
+@Composable private fun MemberCard(
+    member: StaffMemberDto,
+    isSelf: Boolean,
+    busy: Boolean,
+    canChangeRole: Boolean,
+    canRemove: Boolean,
+    showPromote: Boolean,
+    promoteEnabled: Boolean,
+    promoteCapReached: Boolean,
+    canTransfer: Boolean,
+    onRole: () -> Unit,
+    onRemove: () -> Unit,
+    onPromote: () -> Unit,
+    onTransfer: () -> Unit,
+) {
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
@@ -244,44 +356,73 @@ import com.everybuy.mobile.data.StaffMemberDto
                 RolePill(member.role)
                 if (member.createdAt.isNotBlank()) Text("Joined ${formatLagosDate(member.createdAt)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (!isSelf) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 2.dp)) {
-                    TextButton(onClick = onRole, enabled = !busy) { Text(if (busy) "Saving…" else "Change role") }
-                    TextButton(onClick = onActive, enabled = !busy) { Text(if (member.active) "Deactivate" else "Reactivate") }
+            if (promoteCapReached) {
+                Text("This business already has 2 owners. Remove or change an owner before promoting another admin.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (!isSelf && (canChangeRole || canRemove || showPromote || canTransfer)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 2.dp)) {
+                    if (canChangeRole) TextButton(onClick = onRole, enabled = !busy) { Text(if (busy) "Saving…" else "Change role") }
+                    if (showPromote) TextButton(onClick = onPromote, enabled = !busy && promoteEnabled) { Text("Make owner") }
+                    if (canTransfer) TextButton(onClick = onTransfer, enabled = !busy) { Text("Transfer ownership") }
+                    if (canRemove) TextButton(onClick = onRemove, enabled = !busy) { Text("Remove") }
                 }
-            } else {
-                Text("You cannot change your own role or access here.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else if (isSelf) {
+                Text("You cannot change your own role here. Ask another owner to update it.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
 }
 
 @Composable private fun RolePill(role: String) {
-    val owner = role == "Owner"
+    val normalized = BusinessPermissions.normalizeRole(role)
+    val emphasize = normalized == BusinessPermissions.ROLE_OWNER || normalized == BusinessPermissions.ROLE_ADMIN
     Surface(
-        color = if (owner) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-        contentColor = if (owner) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+        color = if (emphasize) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = if (emphasize) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
         shape = RoundedCornerShape(8.dp),
     ) {
-        Text(if (owner) "Owner" else "Staff", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+        Text(BusinessPermissions.roleLabel(role), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
     }
 }
 
-@Composable private fun InvitationCard(invitation: StaffInvitationDto, revoking: Boolean, onRevoke: () -> Unit) {
+@Composable private fun InvitationCard(
+    invitation: StaffInvitationDto,
+    resending: Boolean,
+    cancelling: Boolean,
+    canResend: Boolean,
+    canCancel: Boolean,
+    onResend: () -> Unit,
+    onCancel: () -> Unit,
+) {
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(invitation.name.ifBlank { invitation.email }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                Text(invitation.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (invitation.expiresAt.isNotBlank()) Text("Expires ${formatLagosDate(invitation.expiresAt)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(invitation.name.ifBlank { invitation.email }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(invitation.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                RolePill(invitation.role)
             }
-            TextButton(onClick = onRevoke, enabled = !revoking) { Text(if (revoking) "Revoking…" else "Revoke") }
+            if (invitation.expiresAt.isNotBlank()) Text("Expires ${formatLagosDate(invitation.expiresAt)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (canResend || canCancel) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (canResend) TextButton(onClick = onResend, enabled = !resending && !cancelling) { Text(if (resending) "Resending…" else "Resend") }
+                    if (canCancel) TextButton(onClick = onCancel, enabled = !resending && !cancelling) { Text(if (cancelling) "Canceling…" else "Cancel invitation") }
+                }
+            }
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun ChoiceDialog(title: String, message: String, options: List<String>, current: String, onDismiss: () -> Unit, onSelect: (String) -> Unit) {
+@Composable private fun ChoiceDialog(
+    title: String,
+    message: String,
+    options: List<String>,
+    current: String,
+    onDismiss: () -> Unit,
+    onSelect: (String) -> Unit,
+) {
     val scope = rememberCoroutineScope()
     val sheetState = androidx.compose.material3.rememberBottomSheetState(
         initialValue = androidx.compose.material3.SheetValue.Hidden,
@@ -304,7 +445,7 @@ import com.everybuy.mobile.data.StaffMemberDto
             Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
             options.forEachIndexed { index, option ->
                 SheetSelectRow(
-                    label = option,
+                    label = BusinessPermissions.roleLabel(option),
                     sublabel = if (option == current) "Current role" else null,
                     selected = option == current,
                     onClick = {
@@ -325,22 +466,38 @@ import com.everybuy.mobile.data.StaffMemberDto
     }
 }
 
-@Composable private fun InviteDialog(inviting: Boolean, error: String?, onDismiss: () -> Unit, onConfirm: (String, String) -> Unit) {
-    var name by rememberSaveable { mutableStateOf("") }
+@Composable private fun InviteDialog(
+    inviting: Boolean,
+    roles: List<String>,
+    error: String?,
+    onDismiss: () -> Unit,
+    onConfirm: (String, String) -> Unit,
+) {
     var email by rememberSaveable { mutableStateOf("") }
+    var role by rememberSaveable(roles) { mutableStateOf(roles.lastOrNull() ?: BusinessPermissions.ROLE_STAFF) }
+    val labels = roles.associateWith { BusinessPermissions.roleLabel(it) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Invite staff") },
+        title = { Text("Invite team member") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Emails a one-time link that expires after 24 hours.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedTextField(name, { if (it.length <= PROFILE_NAME_MAX) name = it }, Modifier.fillMaxWidth().keyboardScrollIntoView(), label = { Text("Name") }, singleLine = true)
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Emails a one-time link that expires after 24 hours. They must verify their email before accepting.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(email, { email = it.trim() }, Modifier.fillMaxWidth().keyboardScrollIntoView(), label = { Text("Email") }, singleLine = true)
+                if (roles.isNotEmpty()) {
+                    Text("Role", style = MaterialTheme.typography.titleSmall)
+                    ConnectedButtonGroup(
+                        options = roles,
+                        selected = role,
+                        onSelect = { role = it },
+                        label = { labels.getValue(it) },
+                    )
+                    Text(roleHelpText(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 if (error != null) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = {
-            Button(onClick = { onConfirm(name, email) }, enabled = !inviting && name.isNotBlank() && email.isNotBlank()) {
+            Button(onClick = { onConfirm(email, role) }, enabled = !inviting && email.isNotBlank() && roles.isNotEmpty()) {
                 if (inviting) ExpressiveLoadingIndicator(Modifier.padding(2.dp)) else Text("Send invite")
             }
         },

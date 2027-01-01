@@ -11,7 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AdminRepositoryTest {
-    @Test fun `shop update sends only the editable fields`() = runTest {
+    @Test fun `shop update sends only the editable fields and omits weekly report by default`() = runTest {
         val settings = FakeSettingsApi()
         val repository = repository(settings = settings)
 
@@ -28,27 +28,50 @@ class AdminRepositoryTest {
         assertEquals("Africa/Lagos", body["timezone"]?.jsonPrimitive?.content)
         assertEquals("null", body["address"]?.jsonPrimitive?.content)
         assertEquals("null", body["receiptFooter"]?.jsonPrimitive?.content)
+        assertNull(body["weeklyReportEnabled"])
+
+        repository.updateShop(
+            "s1",
+            UpdateShopSettingsInput(name = "Everybuy", address = null, phone = null, currency = "NGN", timezone = "Africa/Lagos", receiptFooter = null, weeklyReportEnabled = false),
+        )
+        assertEquals("false", settings.body!!["weeklyReportEnabled"]?.jsonPrimitive?.content)
     }
 
-    @Test fun `staff role and active updates send only provided fields`() = runTest {
+    @Test fun `team writes use canonical organization roles and explicit resend`() = runTest {
         val staff = FakeStaffApi()
         val repository = repository(staff = staff)
 
-        repository.updateStaff("st1", UpdateStaffInput(role = "Owner"))
-        assertEquals("st1", staff.updatedId)
-        assertEquals("Owner", staff.body!!["role"]?.jsonPrimitive?.content)
-        assertNull(staff.body!!["active"])
+        repository.inviteStaff("ada@example.com", "manager", resend = true)
+        assertEquals("ada@example.com", staff.inviteEmail)
+        assertEquals("manager", staff.inviteRole)
+        assertEquals(true, staff.inviteResend)
 
-        repository.updateStaff("st1", UpdateStaffInput(active = false))
-        assertEquals("false", staff.body!!["active"]?.jsonPrimitive?.content)
-        assertNull(staff.body!!["role"])
+        repository.updateStaffRole("m1", "staff")
+        assertEquals("m1", staff.updatedId)
+        assertEquals("staff", staff.updatedRole)
+
+        repository.removeStaffMember("m1")
+        assertEquals("m1", staff.removedId)
+
+        repository.revokeInvitation("i1")
+        assertEquals("i1", staff.revokedId)
+
+        repository.promoteOwner("u1")
+        repository.transferOwnership("u2")
+        assertEquals("u1", staff.promotedUserId)
+        assertEquals("u2", staff.transferredUserId)
     }
 
-    @Test fun `invite sends name and email`() = runTest {
-        val staff = FakeStaffApi()
-        repository(staff = staff).inviteStaff("Ada", "ada@example.com")
-        assertEquals("Ada", staff.inviteBody!!["name"]?.jsonPrimitive?.content)
-        assertEquals("ada@example.com", staff.inviteBody!!["email"]?.jsonPrimitive?.content)
+    @Test fun `business profile and archive send the explicit business id`() = runTest {
+        val business = FakeBusinessApi()
+        val repository = repository(business = business)
+
+        repository.updateBusinessName("b1", " New Shop ")
+        repository.archiveBusiness("b1")
+
+        assertEquals("b1", business.updatedId)
+        assertEquals("New Shop", business.updateBody!!["name"]?.jsonPrimitive?.content)
+        assertEquals("b1", business.archivedId)
     }
 
     @Test fun `catalog writes send the expected body`() = runTest {
@@ -82,43 +105,39 @@ class AdminRepositoryTest {
         assertEquals("false", suppliers.updateBody!!["active"]?.jsonPrimitive?.content)
     }
 
-    @Test fun `profile rename sends only the name`() = runTest {
+    @Test fun `profile rename sends only the name and accepts an object response`() = runTest {
         val profile = FakeProfileApi()
         repository(profile = profile).updateName("Ada Obi")
         assertEquals("Ada Obi", profile.body!!["name"]?.jsonPrimitive?.content)
     }
 
-    @Test fun `staff update returns the first row`() = runTest {
-        val staff = FakeStaffApi()
-        val result = repository(staff = staff).updateStaff("st1", UpdateStaffInput(active = true))
-        assertEquals("st1", result?.staffId)
-        assertTrue(result?.active == true)
-    }
-
-    @Test fun `backend mutation arrays decode with the declared response types`() {
+    @Test fun `backend mutation shapes decode with canonical roles`() {
         val parser = Json { ignoreUnknownKeys = true; explicitNulls = false }
 
         val categories = parser.decodeFromString<List<CategoryDto>>("""[{"id":"c1","name":"Baby care","active":true}]""")
         val brands = parser.decodeFromString<List<BrandDto>>("""[{"id":"b1","name":"Molfix","active":true}]""")
         val suppliers = parser.decodeFromString<List<SupplierDto>>("""[{"id":4,"name":"Ada","phone":null,"active":true}]""")
-        val staff = parser.decodeFromString<List<StaffMemberUpdateDto>>("""[{"id":"st1","userId":"u1","role":"Owner","active":true}]""")
-        val profile = parser.decodeFromString<List<JsonObject>>("""[{"id":"u1","name":"Ada Obi"}]""")
+        val staff = parser.decodeFromString<StaffMemberUpdateDto>("""{"id":"st1","userId":"u1","role":"owner","active":true}""")
+        val profile = parser.decodeFromString<JsonObject>("""{"userId":"u1","name":"Ada Obi"}""")
+        val shop = parser.decodeFromString<ShopSettingsDto>("""{"id":"s1","name":"Everybuy","address":null,"phone":null,"currency":"NGN","timezone":"Africa/Lagos","weeklyReportEnabled":false,"receiptFooter":null}""")
 
         assertEquals("c1", categories.single().id)
         assertEquals("b1", brands.single().id)
         assertEquals(4, suppliers.single().id)
-        assertEquals("st1", staff.single().staffId)
-        assertEquals("Owner", staff.single().role)
-        assertEquals("Ada Obi", profile.single()["name"]?.jsonPrimitive?.content)
+        assertEquals("st1", staff.staffId)
+        assertEquals("owner", staff.role)
+        assertEquals("Ada Obi", profile["name"]?.jsonPrimitive?.content)
+        assertEquals(false, shop.weeklyReportEnabled)
     }
 
     private fun repository(
         settings: FakeSettingsApi = FakeSettingsApi(),
         staff: FakeStaffApi = FakeStaffApi(),
+        business: FakeBusinessApi = FakeBusinessApi(),
         catalog: FakeCatalogApi = FakeCatalogApi(),
         suppliers: FakeSuppliersApi = FakeSuppliersApi(),
         profile: FakeProfileApi = FakeProfileApi(),
-    ) = AdminRepository(settings, staff, catalog, FakeCatalogReadApi(), suppliers, profile)
+    ) = AdminRepository(settings, staff, business, catalog, FakeCatalogReadApi(), suppliers, profile)
 
     private class FakeSettingsApi : AdminSettingsApi {
         var updatedId: String? = null
@@ -133,20 +152,55 @@ class AdminRepositoryTest {
 
     private class FakeStaffApi : AdminStaffApi {
         var updatedId: String? = null
-        var body: JsonObject? = null
-        var inviteBody: JsonObject? = null
-        override suspend fun staff() = listOf(StaffMemberDto(staffId = "st1", name = "Ada", email = "ada@example.com"))
-        override suspend fun update(staffId: String, body: JsonObject): List<StaffMemberUpdateDto> {
-            updatedId = staffId
-            this.body = body
-            return listOf(StaffMemberUpdateDto(staffId = staffId, userId = "u1", role = "Owner", active = true))
-        }
+        var updatedRole: String? = null
+        var removedId: String? = null
+        var inviteEmail: String? = null
+        var inviteRole: String? = null
+        var inviteResend: Boolean? = null
+        var revokedId: String? = null
+        var promotedUserId: String? = null
+        var transferredUserId: String? = null
+
+        override suspend fun staff() = listOf(StaffMemberDto(staffId = "m1", userId = "u1", name = "Ada", email = "ada@example.com", role = "owner"))
         override suspend fun invitations() = emptyList<StaffInvitationDto>()
-        override suspend fun invite(body: JsonObject): InviteStaffResultDto {
-            inviteBody = body
-            return InviteStaffResultDto(message = "sent", email = "ada@example.com")
+        override suspend fun invite(email: String, role: String, resend: Boolean): InviteStaffResultDto {
+            inviteEmail = email
+            inviteRole = role
+            inviteResend = resend
+            return InviteStaffResultDto(email = email, role = role)
         }
-        override suspend fun revoke(id: String) = StaffInvitationDto(id = id)
+        override suspend fun updateRole(memberId: String, role: String): StaffMemberUpdateDto {
+            updatedId = memberId
+            updatedRole = role
+            return StaffMemberUpdateDto(staffId = memberId, userId = "u1", role = role, active = true)
+        }
+        override suspend fun removeMember(memberId: String): StaffMemberUpdateDto {
+            removedId = memberId
+            return StaffMemberUpdateDto(staffId = memberId, active = false)
+        }
+        override suspend fun revokeInvitation(id: String): StaffInvitationDto {
+            revokedId = id
+            return StaffInvitationDto(id = id, status = "canceled")
+        }
+        override suspend fun promoteOwner(userId: String) { promotedUserId = userId }
+        override suspend fun transferOwnership(userId: String) { transferredUserId = userId }
+    }
+
+    private class FakeBusinessApi : BusinessAdminApi {
+        var updatedId: String? = null
+        var updateBody: JsonObject? = null
+        var archivedId: String? = null
+        override suspend fun update(businessId: String, body: JsonObject): JsonObject {
+            updatedId = businessId
+            updateBody = body
+            return body
+        }
+        override suspend fun archive(businessId: String): JsonObject {
+            archivedId = businessId
+            return JsonObject(emptyMap())
+        }
+        override suspend fun promoteOwner(businessId: String, userId: String) = JsonObject(emptyMap())
+        override suspend fun transferOwnership(businessId: String, userId: String) = JsonObject(emptyMap())
     }
 
     private class FakeCatalogReadApi : CatalogApi {
@@ -200,9 +254,9 @@ class AdminRepositoryTest {
 
     private class FakeProfileApi : ProfileApi {
         var body: JsonObject? = null
-        override suspend fun updateName(body: JsonObject): List<JsonObject> {
+        override suspend fun updateName(body: JsonObject): JsonObject {
             this.body = body
-            return listOf(body)
+            return body
         }
     }
 }
