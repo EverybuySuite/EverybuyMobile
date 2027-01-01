@@ -10,7 +10,7 @@ sealed interface AuthDeepLink {
     data class App(val verificationFailed: Boolean) : AuthDeepLink
 }
 
-const val RESET_PASSWORD_REDIRECT = "everybuy://reset-password"
+const val RESET_PASSWORD_REDIRECT = "https://${BuildConfig.API_BASE_URL_HOST}/reset-password"
 
 fun parseAuthDeepLink(raw: String?, apiBase: String = BuildConfig.API_BASE_URL): AuthDeepLink? {
     val uri = runCatching { URI(raw ?: return null) }.getOrNull() ?: return null
@@ -22,15 +22,30 @@ fun parseAuthDeepLink(raw: String?, apiBase: String = BuildConfig.API_BASE_URL):
         if (params.put(key, URLDecoder.decode(part.substringAfter('='), "UTF-8")) != null) return null
     }
     fun value(key: String) = params[key]?.takeIf { it.isNotBlank() }
+
+    // Handle HTTPS app links with strict host/path validation
     if (uri.scheme == "https") {
         val api = URI(apiBase)
-        if (api.scheme != "https" || uri.rawAuthority != api.rawAuthority) return null
+        // Must be from the authorized API host (same as inviteHost)
+        if (api.scheme != "https") return null
+        // Strict host validation: only the authorized API host is allowed
+        if (uri.authority != api.authority) return null
+        // Handle password reset links
+        if (uri.path.equals("/reset-password", ignoreCase = false)) {
+            val token = value("token")
+            if (token == null || token.isBlank()) return null
+            return AuthDeepLink.ResetPassword(token, value("error"))
+        }
+        // Handle invitation acceptance links
+        val inviteId = value("id")
         return when (uri.rawPath) {
             "/organization/accept-invitation", "/api/v1/auth/organization/accept-invitation" ->
-                AuthDeepLink.AcceptInvite(value("id"))
+                AuthDeepLink.AcceptInvite(inviteId)
             else -> null
         }
     }
+
+    // Keep existing everybuy:// scheme handling for app and invite deep links
     if (uri.scheme != "everybuy") return null
     return when (uri.rawAuthority + uri.rawPath) {
         "reset-password" -> AuthDeepLink.ResetPassword(value("token"), value("error"))

@@ -64,10 +64,10 @@ sealed interface StockTakeDetailState {
         if (!current.countSaving) _state.value = current.copy(countingItemId = null, countError = null)
     }
 
-    fun recordCount(itemId: String, bags: String, loosePacks: String) = viewModelScope.launch {
+    fun recordCount(itemId: String, quantity: String, unused: String = "") = viewModelScope.launch {
         val current = _state.value as? StockTakeDetailState.Ready ?: return@launch
         val item = current.detail.items.firstOrNull { it.id == itemId } ?: return@launch
-        val validation = validateStockTakeCount(bags, loosePacks, item.packsPerBag)
+        val validation = validateStockTakeBaseCount(quantity)
         val countedPacks = validation.countedPacks
         if (countedPacks == null) {
             _state.value = current.copy(countError = validation.message)

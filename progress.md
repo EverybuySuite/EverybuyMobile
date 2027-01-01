@@ -17,8 +17,8 @@
 --------------------------------------------------------------------------------
 
 #### Summary Snapshot
-*   **Total Planned Tasks:** 11
-*   **Completed:** 11
+*   **Total Planned Tasks:** 12
+*   **Completed:** 12
 *   **Working:** 0
 *   **Blocked:** 0
 *   **Not Started:** 0
@@ -58,6 +58,7 @@
 | M-09 | Separate Account Settings from Business Settings & handle sole-owner deletion block | M-08 | completed | Keep account security (password, 2FA, passkeys, sessions) strictly global; show clear error/guidance when deleting account is blocked for a sole remaining `owner` of an active business. Scope business profile/settings (and owner-only close/archive) to active business & role. | Split account profile/security (password, 2FA, passkey list/removal, sessions, account deletion) from business profile/settings and owner-only archive/close. Added sole-owner deletion, owner-cap and business-closure guidance, centralized permission matrix, and semantic-token UI. Passkey registration/WebAuthn enrollment still requires dedicated native work; existing passkeys can be listed/removed. |
 | M-10 | Add/update Team & Roles management UI (`owner`, `admin`, `manager`, `staff`) | M-09 | completed | Wire invite send/resend/cancel, role changes, member removal, owner-only promote `admin` -> `owner` (max 2 owners), and ownership transfer against finalized `docs/API_CONTRACT.md`. Hide unauthorized controls per role matrix (backend enforces security). | Team UI now uses canonical lowercase roles and Better Auth organization endpoints for invite send/resend/cancel, role changes, removal, owner promotion and ownership transfer, with centralized visibility gating and cap/error mapping. Ownership changes refresh `/me`; closing a business returns to business selection. |
 | M-11 | Unit tests, two-business verification & clean Gradle checks | M-10 | completed | Add/update unit tests for cold-launch routing, business switching cache clearing, deep-link routing, role visibility, and cap/error mapping. Verify across `Light`, `Dark`, `AMOLED`, and `System` themes (`System` & `Poppins` fonts) that transitions, skeletons, bag-icon refresh, and minimal header remain untouched. Pass `./gradlew --no-daemon assembleDebug lintDebug testDebugUnitTest` cleanly. | Added permission-matrix and error-mapping tests plus organization adapter tests; retained launch/deep-link/business-isolation coverage. Final `./gradlew --no-daemon assembleDebug lintDebug testDebugUnitTest` passed with 172 tests, zero failures, lint clean and no new warnings. Theme/font rendering and live two-business device flows remain device integration checks; transitions, skeletons, bag refresh and minimal header wiring were not changed. |
+| M-12 | User-defined base units and pack labels across products, stock, stocktakes and sales | M-11 | completed | Replace closed unit/pack assumptions with contract `baseUnit`, optional `packName`, and positive `packSize`; preserve suggested choices plus custom labels; show configured labels across forms, history, stocktakes, sales and inventory; add validation/formatting tests and pass all checks. | Added contract-aware DTOs, custom/suggested unit inputs, single-unit support, label-aware stock/sales/stocktake/inventory/movement/low-stock displays, and 2 focused unit-formatting tests. `assembleDebug`, `lintDebug`, and `testDebugUnitTest` passed with 179 tests and no lint issues. |
 
 --------------------------------------------------------------------------------
 

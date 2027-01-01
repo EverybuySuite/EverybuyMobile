@@ -4,7 +4,7 @@ import java.math.BigDecimal
 
 data class ProductDraft(
     val name: String = "", val brandId: String = "", val categoryId: String = "",
-    val packName: String = "Small Pack", val size: String = "", val piecesPerPack: String = "",
+    val baseUnit: String = "", val packName: String = "", val packSize: String = "", val size: String = "", val piecesPerPack: String = "",
     val packsPerBag: String = "", val retailPrice: String = "", val minRetailPrice: String = "",
     val bagPrice: String = "", val minBagPrice: String = "", val halfBagPrice: String = "",
     val minHalfBagPrice: String = "", val costPerPack: String = "", val active: Boolean = true,
@@ -15,19 +15,24 @@ fun validateProductDraft(draft: ProductDraft): Map<String, String> {
     if (draft.name.trim().isEmpty()) errors["name"] = "Product name is required."
     if (draft.brandId.isBlank()) errors["brandId"] = "Choose a brand."
     if (draft.categoryId.isBlank()) errors["categoryId"] = "Choose a category."
-    if (draft.packName !in listOf("Small Pack", "Twin Pack", "Jumbo Pack", "Wipes", "Pad", "Tissue")) errors["packName"] = "Choose a product pack type."
-    val packs = draft.packsPerBag.toIntOrNull()
-    if (packs == null || packs <= 0) errors["packsPerBag"] = "Enter a positive whole number of packs."
+    val legacyDraft = draft.baseUnit.isBlank() && draft.packsPerBag.isNotBlank()
+    if (!legacyDraft && draft.baseUnit.trim().length !in 1..40) errors["baseUnit"] = "Enter a base stock unit label (1–40 characters)."
+    val packLabel = draft.packName.trim()
+    val packs = draft.packSize.toIntOrNull() ?: draft.packsPerBag.toIntOrNull()
+    if (packLabel.isNotEmpty() && (packs == null || packs <= 0)) errors["packSize"] = "Enter a positive whole number for the pack size."
+    if (packLabel.isEmpty() && draft.packSize.isNotBlank()) errors["packSize"] = "Clear the pack label or enter a positive pack size."
     if (draft.piecesPerPack.isNotBlank() && (draft.piecesPerPack.toIntOrNull() ?: 0) <= 0) errors["piecesPerPack"] = "Pieces per pack must be a positive whole number."
     validatePrice(draft.retailPrice, "retailPrice", "Pack price", errors)
-    validatePrice(draft.bagPrice, "bagPrice", "Bag price", errors)
     validateMinimum(draft.minRetailPrice, "minRetailPrice", "Minimum pack price", draft.retailPrice, errors)
-    validateMinimum(draft.minBagPrice, "minBagPrice", "Minimum bag price", draft.bagPrice, errors)
+    if (packLabel.isNotEmpty()) {
+        validatePrice(draft.bagPrice, "bagPrice", "${packLabel} price", errors)
+        validateMinimum(draft.minBagPrice, "minBagPrice", "Minimum $packLabel price", draft.bagPrice, errors)
+    }
     val hasHalfValue = draft.halfBagPrice.isNotBlank() || draft.minHalfBagPrice.isNotBlank()
     if (hasHalfValue) {
         validatePrice(draft.halfBagPrice, "halfBagPrice", "Half-bag price", errors)
         validateMinimum(draft.minHalfBagPrice, "minHalfBagPrice", "Minimum half-bag price", draft.halfBagPrice, errors)
-        if (packs != null && packs % 2 != 0) errors["packsPerBag"] = "Half Bag requires an even number of packs per bag."
+        if (packs != null && packs % 2 != 0) errors[if (legacyDraft) "packsPerBag" else "packSize"] = if (legacyDraft) "Half Bag requires an even number of packs per bag." else "Half Bag requires an even number of base units."
     }
     if (draft.costPerPack.isNotBlank() && !Regex("^(?=.*[1-9])\\d{1,10}(\\.\\d{1,4})?$").matches(draft.costPerPack.trim())) {
         errors["costPerPack"] = "Enter a purchase cost above ₦0, with up to 4 decimal places."

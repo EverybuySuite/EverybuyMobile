@@ -126,7 +126,8 @@ internal suspend fun AuthApi.resendVerification(email: String) {
 
 @Serializable data class ProductDto(
     val id: String, val name: String, val categoryId: String = "", val brandId: String = "",
-    val packName: String = "", val size: String? = null, val packsPerBag: Int = 1,
+    val baseUnit: String = "pack", val packName: String? = null, val packSize: Int? = null,
+    val size: String? = null, val packsPerBag: Int = 1,
     val piecesPerPack: Int? = null, val bagPrice: String = "0", val minBagPrice: String = "0",
     val halfBagPrice: String? = null, val minHalfBagPrice: String? = null,
     val retailPrice: String = "0", val minRetailPrice: String = "0", val costPerPack: String? = null,
@@ -144,14 +145,16 @@ interface ProductsApi {
 @Serializable data class ProductInventory(val products: List<ProductDto>, val categories: List<CategoryDto>, val brands: List<BrandDto>)
 data class ProductDetails(val product: ProductDto, val categoryName: String?, val brandName: String?)
 data class ProductMutation(
-    val name: String, val categoryId: String, val brandId: String, val packName: String,
+    val name: String, val categoryId: String, val brandId: String, val packName: String?,
     val size: String?, val packsPerBag: Int, val piecesPerPack: Int?,
     val bagPrice: String, val minBagPrice: String, val halfBagPrice: String?, val minHalfBagPrice: String?,
     val retailPrice: String, val minRetailPrice: String, val costPerPack: String?, val active: Boolean,
+    val baseUnit: String = "pack", val packSize: Int? = null,
 ) {
     fun toJson(): JsonObject = buildJsonObject {
         put("name", JsonPrimitive(name)); put("categoryId", JsonPrimitive(categoryId)); put("brandId", JsonPrimitive(brandId))
-        put("packName", JsonPrimitive(packName)); put("size", size?.let { JsonPrimitive(it) } ?: JsonNull)
+        put("baseUnit", JsonPrimitive(baseUnit)); put("packName", packName?.let { JsonPrimitive(it) } ?: JsonNull)
+        put("packSize", packSize?.let { JsonPrimitive(it) } ?: JsonNull); put("size", size?.let { JsonPrimitive(it) } ?: JsonNull)
         put("packsPerBag", JsonPrimitive(packsPerBag)); put("piecesPerPack", piecesPerPack?.let { JsonPrimitive(it) } ?: JsonNull)
         put("bagPrice", JsonPrimitive(bagPrice)); put("minBagPrice", JsonPrimitive(minBagPrice))
         put("halfBagPrice", halfBagPrice?.let { JsonPrimitive(it) } ?: JsonNull); put("minHalfBagPrice", minHalfBagPrice?.let { JsonPrimitive(it) } ?: JsonNull)
@@ -166,7 +169,7 @@ interface CatalogApi {
 }
 
 @Serializable data class OverviewSalesToday(val count: Int = 0, val total: String = "0")
-@Serializable data class OverviewLowStock(val productId: String, val name: String, val packsAvailable: Int)
+@Serializable data class OverviewLowStock(val productId: String, val name: String, val packsAvailable: Int, val baseUnit: String = "pack", val packName: String? = null)
 @Serializable data class OverviewCustomer(val id: String? = null, val name: String? = null)
 @Serializable data class OverviewRecentSale(val id: String, val reference: String, val soldAt: String, val customer: OverviewCustomer? = null, val itemsTotal: String, val amountPaid: String, val balance: String)
 @Serializable data class DailyOverview(val salesToday: OverviewSalesToday, val paymentsReceived: String, val customerBalances: String, val lowStock: List<OverviewLowStock> = emptyList(), val recentSales: List<OverviewRecentSale> = emptyList())

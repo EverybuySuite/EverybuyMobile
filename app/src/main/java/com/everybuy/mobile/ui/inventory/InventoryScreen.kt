@@ -41,6 +41,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.everybuy.mobile.R
 import com.everybuy.mobile.core.util.formatNaira
+import com.everybuy.mobile.core.util.baseUnitLabel
+import com.everybuy.mobile.core.util.packUnitLabel
+import com.everybuy.mobile.core.util.formatUnitCount
 import com.everybuy.mobile.core.util.matchesSearch
 import com.everybuy.mobile.data.ProductDto
 import com.everybuy.mobile.ui.components.EmptyPane
@@ -118,7 +121,8 @@ fun InventoryScreen(
                                         product.name,
                                         brandNames[product.brandId].orEmpty(),
                                         categoryNames[product.categoryId].orEmpty(),
-                                        product.packName,
+                                        product.baseUnitLabel(),
+                                        product.packUnitLabel().orEmpty(),
                                         product.size.orEmpty(),
                                         product.packsPerBag.toString(),
                                         product.piecesPerPack?.toString().orEmpty(),
@@ -215,7 +219,8 @@ private fun ProductCard(
     val metadata = listOfNotNull(
         brandName,
         categoryName,
-        product.packName.takeIf { it.isNotBlank() },
+        product.baseUnitLabel(),
+        product.packUnitLabel(),
         product.size?.takeIf { it.isNotBlank() },
     ).joinToString(" · ")
     TonalCard(
@@ -246,7 +251,7 @@ private fun ProductCard(
                     )
                 }
                 Text(
-                    text = stringResource(R.string.inventory_price_per_bag, formatNaira(product.bagPrice)),
+                    text = "${product.packUnitLabel() ?: product.baseUnitLabel()} price ${formatNaira(if (product.packUnitLabel() == null) product.retailPrice else product.bagPrice)}",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
@@ -256,7 +261,7 @@ private fun ProductCard(
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 TonalBadge(
-                    text = pluralStringResource(R.plurals.overview_pack_count, product.stockPacks, product.stockPacks),
+                    text = formatUnitCount(product.stockPacks, product.baseUnitLabel()),
                     containerColor = if (lowStock) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = if (lowStock) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer,
                 )

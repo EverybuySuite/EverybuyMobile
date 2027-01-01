@@ -6,6 +6,8 @@ import com.everybuy.mobile.data.ProductDto
 import com.everybuy.mobile.data.StockAdditionMutation
 import com.everybuy.mobile.data.StockRepository
 import com.everybuy.mobile.data.SupplierDto
+import com.everybuy.mobile.core.util.baseUnitLabel
+import com.everybuy.mobile.core.util.unitLabels
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,7 +17,7 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 import javax.inject.Inject
 
-data class ReceiveStockDraft(val productId: String = "", val supplierId: Int? = null, val bags: String = "0", val loosePacks: String = "0", val unitCost: String = "")
+data class ReceiveStockDraft(val productId: String = "", val supplierId: Int? = null, val unit: String = "", val quantity: String = "", val bags: String = "0", val loosePacks: String = "0", val unitCost: String = "")
 
 sealed interface ReceiveStockState {
     data object Loading : ReceiveStockState
@@ -23,7 +25,7 @@ sealed interface ReceiveStockState {
         val products: List<ProductDto>, val suppliers: List<SupplierDto>, val suppliersWarning: String?, val draft: ReceiveStockDraft,
         val errors: Map<String, String> = emptyMap(), val error: String? = null, val saving: Boolean = false,
     ) : ReceiveStockState
-    data class Success(val productName: String, val totalPacks: Int, val newStockPacks: Int?, val replayed: Boolean) : ReceiveStockState
+    data class Success(val productName: String, val totalPacks: Int, val newStockPacks: Int?, val replayed: Boolean, val unit: String) : ReceiveStockState
     data object SessionExpired : ReceiveStockState
     data class Failed(val message: String) : ReceiveStockState
 }
@@ -51,7 +53,8 @@ sealed interface ReceiveStockState {
                 emptyList()
             }
             val initialId = initialProductId?.takeIf { id -> products.any { it.id == id } } ?: products.firstOrNull()?.id.orEmpty()
-            _state.value = ReceiveStockState.Ready(products, suppliers, suppliersWarning, ReceiveStockDraft(productId = initialId))
+            val initialProduct = products.firstOrNull { it.id == initialId }
+            _state.value = ReceiveStockState.Ready(products, suppliers, suppliersWarning, ReceiveStockDraft(productId = initialId, unit = initialProduct?.unitLabels()?.firstOrNull().orEmpty()))
         } catch (e: CancellationException) { throw e }
         catch (e: retrofit2.HttpException) { _state.value = if (e.code() == 401) ReceiveStockState.SessionExpired else ReceiveStockState.Failed("Products could not be loaded. Try again.") }
         catch (e: java.io.IOException) { _state.value = ReceiveStockState.Failed("Couldn’t connect. Check your internet and retry.") }
@@ -65,16 +68,16 @@ sealed interface ReceiveStockState {
     fun submit() = viewModelScope.launch {
         val current = _state.value as? ReceiveStockState.Ready ?: return@launch
         val product = current.products.firstOrNull { it.id == current.draft.productId }
-        val (quantity, errors) = validateStockReceive(product, current.draft.bags, current.draft.loosePacks, current.draft.unitCost)
+        val (quantity, errors) = validateStockReceiveUnits(product, current.draft.unit, current.draft.quantity, current.draft.unitCost)
         if (errors.isNotEmpty() || quantity == null || product == null) { _state.value = current.copy(errors = errors); return@launch }
         val cost = current.draft.unitCost.trim()
-        val payloadKey = listOf(product.id, quantity.totalPacks, cost, current.draft.supplierId ?: "").joinToString("|")
+        val payloadKey = listOf(product.id, current.draft.unit, quantity, cost, current.draft.supplierId ?: "").joinToString("|")
         val requestId = lastRequestId.takeIf { payloadKey == lastPayloadKey } ?: UUID.randomUUID().toString().also { lastPayloadKey = payloadKey; lastRequestId = it }
         _state.value = current.copy(saving = true, errors = emptyMap(), error = null)
         try {
-            val result = repository.receive(StockAdditionMutation(requestId, product.id, quantity.totalPacks, cost, current.draft.supplierId))
+            val result = repository.receive(StockAdditionMutation(requestId, product.id, quantity, cost, current.draft.supplierId, current.draft.unit))
             val newStockPacks = result.updateProduct.firstOrNull { it.id == product.id }?.stockPacks
-            _state.value = ReceiveStockState.Success(product.name, quantity.totalPacks, newStockPacks, result.replayed)
+            _state.value = ReceiveStockState.Success(product.name, quantity, newStockPacks, result.replayed, current.draft.unit)
         } catch (e: CancellationException) { throw e }
         catch (e: retrofit2.HttpException) {
             val message = when (e.code()) {

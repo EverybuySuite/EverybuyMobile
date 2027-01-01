@@ -69,6 +69,9 @@ import com.everybuy.mobile.ui.components.SheetSelectOption
 import com.everybuy.mobile.ui.components.TonalBadge
 import com.everybuy.mobile.ui.components.TonalCard
 import com.everybuy.mobile.ui.components.listBottomPadding
+import com.everybuy.mobile.core.util.unitLabels
+import com.everybuy.mobile.core.util.formatStockCount
+import com.everybuy.mobile.core.util.unitsPerStockUnit
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
@@ -333,6 +336,7 @@ private fun StockAdjustmentSheet(
     var direction by rememberSaveable(productId) { mutableStateOf("Add") }
     var quantity by rememberSaveable(productId) { mutableStateOf("") }
     var note by rememberSaveable(productId) { mutableStateOf("") }
+    var unit by rememberSaveable(productId) { mutableStateOf("") }
     val product = products.firstOrNull { it.id == productId }
     val productOptions = remember(products) {
         products.map { SheetSelectOption(it.id, it.id, it.name) }
@@ -374,15 +378,12 @@ private fun StockAdjustmentSheet(
                 searchable = productOptions.size >= 8,
             )
             if (product != null) {
+                LaunchedEffect(product.id) { unit = product.unitLabels().firstOrNull().orEmpty() }
                 Text(
-                    text = pluralStringResource(
-                        R.plurals.history_product_available,
-                        product.stockPacks,
-                        product.name,
-                        product.stockPacks,
-                    ),
+                    text = "${product.name}: ${product.formatStockCount(product.stockPacks)} available",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                SheetSelect("Unit", "Choose unit", product.unitLabels().map { label -> SheetSelectOption(label, label, label) }, unit.takeIf(String::isNotBlank), { selected -> if (selected != null) unit = selected })
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = direction == "Add",
@@ -418,8 +419,9 @@ private fun StockAdjustmentSheet(
                 )
                 val count = quantity.toIntOrNull()
                 if (count != null && count > 0) {
+                    val conversion = product.unitsPerStockUnit(unit).coerceAtLeast(1)
                     val projected = product.stockPacks.toLong() +
-                        if (direction == "Add") count.toLong() else -count.toLong()
+                        if (direction == "Add") count.toLong() * conversion else -count.toLong() * conversion
                     val projectedQuantity = projected
                         .coerceAtLeast(0L)
                         .coerceAtMost(Int.MAX_VALUE.toLong())
@@ -449,7 +451,7 @@ private fun StockAdjustmentSheet(
                 ) { Text(stringResource(R.string.action_cancel)) }
                 Button(
                     onClick = {
-                        if (product != null) viewModel.submit(product, quantity, direction, note)
+                        if (product != null) viewModel.submit(product, quantity, direction, note, unit)
                     },
                     enabled = state !is StockAdjustmentState.Saving && product != null,
                     modifier = Modifier.weight(1f),

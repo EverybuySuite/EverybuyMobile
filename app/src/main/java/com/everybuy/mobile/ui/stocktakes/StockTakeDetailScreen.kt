@@ -261,7 +261,7 @@ import com.everybuy.mobile.data.StockTakeItemDto
             saving = state.countSaving,
             error = state.countError,
             onDismiss = onDismissCount,
-            onSave = { bags, loose -> onSaveCount(countingItem.id, bags, loose) },
+            onSave = { quantity, unused -> onSaveCount(countingItem.id, quantity, unused) },
         )
     }
 }
@@ -279,13 +279,13 @@ import com.everybuy.mobile.data.StockTakeItemDto
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
                     Text(item.productName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text(listOfNotNull(item.packName.ifBlank { null }, item.size?.takeIf { it.isNotBlank() }, "${item.packsPerBag} packs per bag").joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(listOfNotNull(item.baseUnit, item.packName, item.size?.takeIf { it.isNotBlank() }, item.packSize?.let { "$it ${item.baseUnit} per ${item.packName}" }).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (difference != null) Text(formatPackDifference(difference), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = differenceColor)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                Column { Text("Expected", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text("${item.expectedPacks} packs", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) }
-                Column { Text("Counted", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(item.countedPacks?.let { "$it packs" } ?: "Not counted", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) }
+                Column { Text("Expected", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text("${item.expectedPacks} ${item.baseUnit}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) }
+                Column { Text("Counted", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(item.countedPacks?.let { "$it ${item.baseUnit}" } ?: "Not counted", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -301,38 +301,28 @@ import com.everybuy.mobile.data.StockTakeItemDto
 }
 
 @Composable private fun CountStockDialog(item: StockTakeItemDto, saving: Boolean, error: String?, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
-    val packsPerBag = item.packsPerBag.coerceAtLeast(1)
     val initial = item.countedPacks ?: 0
-    var bags by remember(item.id) { mutableStateOf((initial / packsPerBag).toString()) }
-    var loose by remember(item.id) { mutableStateOf((initial % packsPerBag).toString()) }
+    var quantity by remember(item.id) { mutableStateOf(initial.toString()) }
     var localError by remember(item.id) { mutableStateOf<String?>(null) }
-    val preview = validateStockTakeCount(bags, loose, item.packsPerBag)
+    val preview = validateStockTakeBaseCount(quantity)
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
         title = { Text("Count ${item.productName}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Expected at start: ${item.expectedPacks} packs. ${item.packsPerBag} packs per bag.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Expected at start: ${item.expectedPacks} ${item.baseUnit}.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
-                        value = bags,
-                        onValueChange = { value -> bags = value.filter(Char::isDigit); localError = null },
-                        modifier = Modifier.weight(1f).keyboardScrollIntoView(),
-                        label = { Text("Bags") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    )
-                    OutlinedTextField(
-                        value = loose,
-                        onValueChange = { value -> loose = value.filter(Char::isDigit); localError = null },
-                        modifier = Modifier.weight(1f).keyboardScrollIntoView(),
-                        label = { Text("Loose packs") },
+                        value = quantity,
+                        onValueChange = { value -> quantity = value.filter(Char::isDigit); localError = null },
+                        modifier = Modifier.fillMaxWidth().keyboardScrollIntoView(),
+                        label = { Text("Count in ${item.baseUnit}") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     )
                 }
                 Text(
-                    preview.countedPacks?.let { "Physical count: $it packs" } ?: "Enter a whole number of bags and loose packs.",
+                    preview.countedPacks?.let { "Physical count: $it ${item.baseUnit}" } ?: "Enter a whole number of ${item.baseUnit}.",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -344,8 +334,8 @@ import com.everybuy.mobile.data.StockTakeItemDto
             Button(
                 enabled = !saving,
                 onClick = {
-                    val message = validateStockTakeCount(bags, loose, item.packsPerBag).message
-                    if (message != null) localError = message else { localError = null; onSave(bags, loose) }
+                    val message = validateStockTakeBaseCount(quantity).message
+                    if (message != null) localError = message else { localError = null; onSave(quantity, "") }
                 },
             ) { if (saving) ExpressiveLoadingIndicator(Modifier.height(18.dp)) else Text(if (item.countedPacks == null) "Save count" else "Update count") }
         },

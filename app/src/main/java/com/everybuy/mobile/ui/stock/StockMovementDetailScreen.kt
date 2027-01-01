@@ -33,6 +33,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.everybuy.mobile.core.util.formatLagosDateTime
 import com.everybuy.mobile.core.util.formatNaira
 import com.everybuy.mobile.data.StockMovementDto
+import com.everybuy.mobile.core.util.baseUnitLabel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun StockMovementDetailScreen(
@@ -61,13 +62,13 @@ import com.everybuy.mobile.data.StockMovementDto
                 Text(current.message, color = MaterialTheme.colorScheme.error)
                 TextButton(onClick = { viewModel.load(id) }) { Text("Retry") }
             }
-            is StockMovementDetailState.Ready -> MovementDetailContent(current.movement, current.product?.name, { onProductSelected(current.movement.productId) }, Modifier.fillMaxSize())
+            is StockMovementDetailState.Ready -> MovementDetailContent(current.movement, current.product, { onProductSelected(current.movement.productId) }, Modifier.fillMaxSize())
         }
         }
     }
 }
 
-@Composable private fun MovementDetailContent(movement: StockMovementDto, productName: String?, onProduct: () -> Unit, modifier: Modifier = Modifier) {
+@Composable private fun MovementDetailContent(movement: StockMovementDto, product: com.everybuy.mobile.data.ProductDto?, onProduct: () -> Unit, modifier: Modifier = Modifier) {
     val positive = movement.changePacks > 0
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     Column(
@@ -81,17 +82,17 @@ import com.everybuy.mobile.data.StockMovementDto
         Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = if (positive) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh)) {
             Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(movementLabel(movement), style = MaterialTheme.typography.titleMedium)
-                Text("${if (positive) "+" else ""}${movement.changePacks} packs", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold)
+                Text("${if (positive) "+" else ""}${movement.changePacks} ${product?.baseUnitLabel() ?: "base units"}", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold)
                 Text(formatLagosDateTime(movement.createdAt), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Stock movement", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                DetailRow("Product", productName ?: "Unknown product")
-                if (productName != null) TextButton(onClick = onProduct, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("Open product") }
+                DetailRow("Product", product?.name ?: "Unknown product")
+                if (product != null) TextButton(onClick = onProduct, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("Open product") }
                 DetailRow("Movement type", movement.type)
-                DetailRow("Change", "${if (positive) "+" else ""}${movement.changePacks} packs")
+                DetailRow("Change", "${if (positive) "+" else ""}${movement.changePacks} ${product?.baseUnitLabel() ?: "base units"}")
                 movement.costPerPack?.let { DetailRow("Cost per pack", formatNaira(it)) }
                 movement.note?.takeIf { it.isNotBlank() }?.let { DetailRow("Note", it) }
                 movement.requestId?.let { DetailRow("Reference", it) }

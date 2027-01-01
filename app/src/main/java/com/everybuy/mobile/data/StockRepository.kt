@@ -12,12 +12,13 @@ data class StockAdditionMutation(
     val quantity: Int,
     val unitCost: String,
     val supplierId: Int?,
+    val unit: String = "Pack",
 ) {
     fun toJson(): JsonObject = buildJsonObject {
         put("requestId", JsonPrimitive(requestId))
         put("productId", JsonPrimitive(productId))
         put("type", JsonPrimitive("Receipt"))
-        put("unit", JsonPrimitive("Pack"))
+        put("unit", JsonPrimitive(unit))
         put("quantity", JsonPrimitive(quantity))
         put("unitCost", JsonPrimitive(unitCost))
         supplierId?.let { put("supplierId", JsonPrimitive(it)) }
@@ -30,12 +31,13 @@ data class StockAdjustmentMutation(
     val quantity: Int,
     val changePack: String,
     val note: String,
+    val unit: String = "Pack",
 ) {
     fun toJson(): JsonObject = buildJsonObject {
         put("requestId", JsonPrimitive(requestId))
         put("productId", JsonPrimitive(productId))
         put("type", JsonPrimitive("Adjustment"))
-        put("unit", JsonPrimitive("Pack"))
+        put("unit", JsonPrimitive(unit))
         put("quantity", JsonPrimitive(quantity))
         put("changePack", JsonPrimitive(changePack))
         put("note", JsonPrimitive(note))

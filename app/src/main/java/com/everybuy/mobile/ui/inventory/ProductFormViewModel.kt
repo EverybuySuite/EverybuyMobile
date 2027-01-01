@@ -48,8 +48,8 @@ sealed interface ProductFormState {
                 _state.value = ProductFormState.Ready(
                     ProductDraft(
                         name = product.name, brandId = product.brandId, categoryId = product.categoryId,
-                        packName = product.packName, size = product.size.orEmpty(), piecesPerPack = product.piecesPerPack?.toString().orEmpty(),
-                        packsPerBag = product.packsPerBag.toString(), retailPrice = product.retailPrice, minRetailPrice = product.minRetailPrice,
+                        baseUnit = product.baseUnit, packName = product.packName.orEmpty(), packSize = product.packSize?.toString().orEmpty(), size = product.size.orEmpty(), piecesPerPack = product.piecesPerPack?.toString().orEmpty(),
+                        packsPerBag = (product.packSize ?: product.packsPerBag).toString(), retailPrice = product.retailPrice, minRetailPrice = product.minRetailPrice,
                         bagPrice = product.bagPrice, minBagPrice = product.minBagPrice, halfBagPrice = product.halfBagPrice.orEmpty(),
                         minHalfBagPrice = product.minHalfBagPrice.orEmpty(), costPerPack = product.costPerPack.orEmpty(), active = product.active,
                     ), categories, brands, editing = true,
@@ -72,11 +72,13 @@ sealed interface ProductFormState {
         _state.value = current.copy(saving = true, formError = null, errors = emptyMap())
         val draft = current.draft
         val cost = draft.costPerPack.trim().takeIf { it.isNotEmpty() && (id == null || it != initialCostPerPack.orEmpty()) }
+        val largerPackPrice = draft.bagPrice.trim().ifEmpty { draft.retailPrice.trim() }
+        val minimumLargerPackPrice = draft.minBagPrice.trim().ifEmpty { draft.minRetailPrice.trim() }
         val mutation = ProductMutation(
             name = draft.name.trim(), categoryId = draft.categoryId, brandId = draft.brandId,
-            packName = draft.packName, size = draft.size.trim().ifEmpty { null },
-            packsPerBag = draft.packsPerBag.toInt(), piecesPerPack = draft.piecesPerPack.trim().toIntOrNull(),
-            bagPrice = normalizeDefaultPrice(draft.bagPrice), minBagPrice = draft.minBagPrice.trim(),
+            baseUnit = draft.baseUnit.trim(), packName = draft.packName.trim().ifEmpty { null }, packSize = draft.packSize.trim().toIntOrNull(), size = draft.size.trim().ifEmpty { null },
+            packsPerBag = draft.packSize.trim().toIntOrNull() ?: 1, piecesPerPack = draft.piecesPerPack.trim().toIntOrNull(),
+            bagPrice = normalizeDefaultPrice(largerPackPrice), minBagPrice = minimumLargerPackPrice,
             halfBagPrice = draft.halfBagPrice.trim().takeIf { it.isNotEmpty() }?.let(::normalizeDefaultPrice), minHalfBagPrice = draft.minHalfBagPrice.trim().ifEmpty { null },
             retailPrice = normalizeDefaultPrice(draft.retailPrice), minRetailPrice = draft.minRetailPrice.trim(), costPerPack = cost, active = draft.active,
         )

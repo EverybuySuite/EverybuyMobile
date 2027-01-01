@@ -262,7 +262,8 @@ private fun TodayPanel(
                     items(report.lowStock, key = { "low-${it.productId}" }) { product ->
                         LowStockRow(
                             name = product.name,
-                            packs = product.packsAvailable,
+                            count = product.packsAvailable,
+                            unitLabel = product.baseUnit + (product.packName?.let { " · $it" }.orEmpty()),
                             onClick = { onOpenProduct(product.productId) },
                         )
                     }
@@ -439,8 +440,8 @@ private fun RecentSalesCard(
 }
 
 @Composable
-private fun LowStockRow(name: String, packs: Int, onClick: () -> Unit) {
-    val isEmpty = packs == 0
+private fun LowStockRow(name: String, count: Int, unitLabel: String, onClick: () -> Unit) {
+    val isEmpty = count == 0
     TonalCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -456,7 +457,7 @@ private fun LowStockRow(name: String, packs: Int, onClick: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
             TonalBadge(
-                text = pluralStringResource(R.plurals.overview_pack_count, packs, packs),
+                text = "$count $unitLabel",
                 containerColor = if (isEmpty) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.tertiaryContainer,
                 contentColor = if (isEmpty) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onTertiaryContainer,
             )

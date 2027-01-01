@@ -36,6 +36,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.everybuy.mobile.core.util.formatNaira
+import com.everybuy.mobile.core.util.formatStockCount
+import com.everybuy.mobile.core.util.unitLabels
+import com.everybuy.mobile.core.util.unitsPerStockUnit
 import com.everybuy.mobile.ui.components.SheetSelect
 import com.everybuy.mobile.ui.components.SheetSelectOption
 import java.math.BigDecimal
@@ -63,10 +66,9 @@ import java.math.BigDecimal
 @Composable private fun ReceiveForm(state: ReceiveStockState.Ready, viewModel: ReceiveStockViewModel, modifier: Modifier) {
     val draft = state.draft
     val product = state.products.firstOrNull { it.id == draft.productId }
-    val bags = draft.bags.toIntOrNull()?.coerceAtLeast(0) ?: 0
-    val loose = draft.loosePacks.toIntOrNull()?.coerceAtLeast(0) ?: 0
-    val totalPacks = product?.let { (bags.toLong() * it.packsPerBag + loose).coerceAtMost(Int.MAX_VALUE.toLong()).toInt() } ?: 0
-    val costPreview = draft.unitCost.trim().toBigDecimalOrNull()?.multiply(BigDecimal(totalPacks))?.toPlainString()
+    val quantity = draft.quantity.toIntOrNull()?.coerceAtLeast(0) ?: 0
+    val totalPacks = product?.let { (quantity.toLong() * it.unitsPerStockUnit(draft.unit)).coerceAtMost(Int.MAX_VALUE.toLong()).toInt() } ?: 0
+    val costPreview = draft.unitCost.trim().toBigDecimalOrNull()?.multiply(BigDecimal(quantity))?.toPlainString()
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     Column(
         Modifier
@@ -76,26 +78,27 @@ import java.math.BigDecimal
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text("Record a delivery and update the shop's pack balance.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Record a delivery and update the shop's stock balance.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         state.suppliersWarning?.let { Text(it, color = MaterialTheme.colorScheme.tertiary) }
         SheetSelect(
             label = "Product",
             placeholder = "Choose product",
             options = state.products.map { item ->
-                SheetSelectOption(item.id, item.id, "${item.name} · ${item.packName}")
+                SheetSelectOption(item.id, item.id, "${item.name} · ${item.baseUnit}${item.packName?.let { " · $it" }.orEmpty()}")
             },
             selected = draft.productId.takeIf(String::isNotBlank),
             onSelect = { productId ->
                 if (productId != null) {
-                    viewModel.updateDraft { it.copy(productId = productId) }
+                    val selectedProduct = state.products.firstOrNull { it.id == productId }
+                    viewModel.updateDraft { it.copy(productId = productId, unit = selectedProduct?.unitLabels()?.firstOrNull().orEmpty()) }
                 }
             },
             searchable = state.products.size >= 8,
             error = state.errors["product"],
         )
         product?.let {
-            Text("${it.packsPerBag} packs per bag · current stock ${it.stockPacks} packs", style = MaterialTheme.typography.bodyMedium)
+            Text("${it.baseUnit}${it.packName?.let { name -> " · $name" }.orEmpty()} · ${it.formatStockCount(it.stockPacks)} currently in stock", style = MaterialTheme.typography.bodyMedium)
         }
         SheetSelect(
             label = "Supplier (optional)",
@@ -106,12 +109,14 @@ import java.math.BigDecimal
             onSelect = { supplierId -> viewModel.updateDraft { it.copy(supplierId = supplierId) } },
             searchable = state.suppliers.size + 1 >= 8,
         )
-        ReceiveQuantityField("Number of bags", draft.bags, state.errors["bags"]) { value -> viewModel.updateDraft { it.copy(bags = value) } }
-        ReceiveQuantityField("Loose packs", draft.loosePacks, state.errors["loosePacks"]) { value -> viewModel.updateDraft { it.copy(loosePacks = value) } }
-        Text("Total received: $totalPacks packs", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        product?.let { item ->
+            SheetSelect("Unit", "Choose unit", item.unitLabels().map { label -> SheetSelectOption(label, label, label) }, draft.unit.takeIf(String::isNotBlank), { label -> if (label != null) viewModel.updateDraft { draft -> draft.copy(unit = label) } })
+        }
+        ReceiveQuantityField("Quantity", draft.quantity, state.errors["quantity"]) { value -> viewModel.updateDraft { it.copy(quantity = value) } }
+        Text("Base stock received: ${product?.formatStockCount(totalPacks) ?: totalPacks}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         state.errors["quantity"]?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        OutlinedTextField(draft.unitCost, { value -> viewModel.updateDraft { it.copy(unitCost = value) } }, Modifier.fillMaxWidth().keyboardScrollIntoView(), label = { Text("Cost per pack (₦)") }, singleLine = true, isError = state.errors.containsKey("unitCost"), supportingText = state.errors["unitCost"]?.let { message -> { Text(message) } }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-        if (costPreview != null && totalPacks > 0) Text("Receipt cost: ${formatNaira(costPreview)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedTextField(draft.unitCost, { value -> viewModel.updateDraft { it.copy(unitCost = value) } }, Modifier.fillMaxWidth().keyboardScrollIntoView(), label = { Text("Cost per ${draft.unit.ifBlank { "unit" }} (₦)") }, singleLine = true, isError = state.errors.containsKey("unitCost"), supportingText = state.errors["unitCost"]?.let { message -> { Text(message) } }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+        if (costPreview != null && quantity > 0) Text("Receipt cost: ${formatNaira(costPreview)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         state.errors["unitCost"]?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Button(onClick = { viewModel.submit() }, modifier = Modifier.fillMaxWidth(), enabled = !state.saving && product != null) {
             if (state.saving) ExpressiveLoadingIndicator(Modifier.height(18.dp)) else Text("Save receipt")
@@ -138,9 +143,9 @@ import java.math.BigDecimal
             Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Stock received", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                 Text(state.productName, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp))
-                Text("+${state.totalPacks} packs", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+                Text("+${state.totalPacks} ${state.unit}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
                 if (state.newStockPacks != null) {
-                    Text("New balance: ${state.newStockPacks} packs", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 4.dp))
+                    Text("New balance: ${state.newStockPacks} base units", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 4.dp))
                 } else {
                     Text("The receipt is recorded. The updated balance is unavailable.", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 4.dp))
                 }
