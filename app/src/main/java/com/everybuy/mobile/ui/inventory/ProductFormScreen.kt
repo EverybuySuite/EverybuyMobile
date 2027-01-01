@@ -37,7 +37,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.everybuy.mobile.ui.components.SheetSelect
 import com.everybuy.mobile.ui.components.SheetSelectOption
 
-private val packNames = listOf("Small Pack", "Twin Pack", "Jumbo Pack", "Wipes", "Pad", "Tissue")
+private val suggestedBaseUnits = listOf("piece", "pack", "bottle", "tablet", "item")
+private val suggestedPackNames = listOf("Bag", "Box", "Carton", "Crate", "Bundle", "Dozen")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun ProductFormScreen(id: String?, onBack: () -> Unit, onSaved: (String) -> Unit, onSessionExpired: () -> Unit, viewModel: ProductFormViewModel = hiltViewModel()) {
@@ -72,25 +73,32 @@ private val packNames = listOf("Small Pack", "Twin Pack", "Jumbo Pack", "Wipes",
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(if (state.editing) "Update product details" else "Define the pack and bag units before receiving stock.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(if (state.editing) "Update product details" else "Choose the stock units before receiving stock.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         state.formError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         ProductEntry("Product name", d.name, state.errors["name"], { value -> viewModel.updateDraft { it.copy(name = value) } })
         ProductChoice("Brand", state.brands.map { it.id to it.name }, d.brandId, state.errors["brandId"], { value -> viewModel.updateDraft { it.copy(brandId = value) } })
         ProductChoice("Category", state.categories.map { it.id to it.name }, d.categoryId, state.errors["categoryId"], { value -> viewModel.updateDraft { it.copy(categoryId = value) } })
-        ProductChoice("Pack type", packNames.map { it to it }, d.packName, state.errors["packName"], { value -> viewModel.updateDraft { it.copy(packName = value) } })
+        ProductChoice("Suggested base unit", suggestedBaseUnits.map { it to it }, d.baseUnit, null, { value -> viewModel.updateDraft { it.copy(baseUnit = value) } })
+        ProductEntry("Base stock unit", d.baseUnit, state.errors["baseUnit"], { value -> viewModel.updateDraft { it.copy(baseUnit = value) } })
+        ProductChoice("Suggested larger pack", suggestedPackNames.map { it to it }, d.packName, null, { value -> viewModel.updateDraft { it.copy(packName = value) } })
+        ProductEntry("Pack type / label (optional)", d.packName, state.errors["packName"], { value -> viewModel.updateDraft { it.copy(packName = value) } })
         ProductEntry("Size (optional)", d.size, null, { value -> viewModel.updateDraft { it.copy(size = value) } })
-        ProductEntry("Packs per bag", d.packsPerBag, state.errors["packsPerBag"], { value -> viewModel.updateDraft { it.copy(packsPerBag = value) } }, KeyboardType.Number)
+        ProductEntry("Pack size in base units (optional)", d.packSize, state.errors["packSize"], { value -> viewModel.updateDraft { it.copy(packSize = value) } }, KeyboardType.Number)
         ProductEntry("Pieces per pack (optional)", d.piecesPerPack, state.errors["piecesPerPack"], { value -> viewModel.updateDraft { it.copy(piecesPerPack = value) } }, KeyboardType.Number)
         Text("Selling prices", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
-        ProductEntry("Pack price (₦)", d.retailPrice, state.errors["retailPrice"], { value -> viewModel.updateDraft { it.copy(retailPrice = value) } }, KeyboardType.Decimal)
-        ProductEntry("Minimum pack price (₦)", d.minRetailPrice, state.errors["minRetailPrice"], { value -> viewModel.updateDraft { it.copy(minRetailPrice = value) } }, KeyboardType.Decimal)
-        ProductEntry("Bag price (₦)", d.bagPrice, state.errors["bagPrice"], { value -> viewModel.updateDraft { it.copy(bagPrice = value) } }, KeyboardType.Decimal)
-        ProductEntry("Minimum bag price (₦)", d.minBagPrice, state.errors["minBagPrice"], { value -> viewModel.updateDraft { it.copy(minBagPrice = value) } }, KeyboardType.Decimal)
-        Text("Half-bag pricing is optional and requires an even pack count.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        ProductEntry("${d.baseUnit.ifBlank { "Base unit" }} price (₦)", d.retailPrice, state.errors["retailPrice"], { value -> viewModel.updateDraft { it.copy(retailPrice = value) } }, KeyboardType.Decimal)
+        ProductEntry("Minimum ${d.baseUnit.ifBlank { "base unit" }} price (₦)", d.minRetailPrice, state.errors["minRetailPrice"], { value -> viewModel.updateDraft { it.copy(minRetailPrice = value) } }, KeyboardType.Decimal)
+        if (d.packName.isNotBlank()) {
+            ProductEntry("${d.packName} price (₦)", d.bagPrice, state.errors["bagPrice"], { value -> viewModel.updateDraft { it.copy(bagPrice = value) } }, KeyboardType.Decimal)
+            ProductEntry("Minimum ${d.packName} price (₦)", d.minBagPrice, state.errors["minBagPrice"], { value -> viewModel.updateDraft { it.copy(minBagPrice = value) } }, KeyboardType.Decimal)
+        } else {
+            Text("Single-unit product: no larger pack will be offered.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text("Legacy half-pack pricing is optional and requires an even pack size.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         ProductEntry("Half-bag price (₦)", d.halfBagPrice, state.errors["halfBagPrice"], { value -> viewModel.updateDraft { it.copy(halfBagPrice = value) } }, KeyboardType.Decimal)
         ProductEntry("Minimum half-bag price (₦)", d.minHalfBagPrice, state.errors["minHalfBagPrice"], { value -> viewModel.updateDraft { it.copy(minHalfBagPrice = value) } }, KeyboardType.Decimal)
         Text("Purchase cost", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
-        ProductEntry("Cost per pack (₦, optional)", d.costPerPack, state.errors["costPerPack"], { value -> viewModel.updateDraft { it.copy(costPerPack = value) } }, KeyboardType.Decimal)
+        ProductEntry("Cost per ${d.baseUnit.ifBlank { "base unit" }} (₦, optional)", d.costPerPack, state.errors["costPerPack"], { value -> viewModel.updateDraft { it.copy(costPerPack = value) } }, KeyboardType.Decimal)
         if (state.editing) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Product active", style = MaterialTheme.typography.titleMedium)
             Switch(checked = d.active, onCheckedChange = { checked -> viewModel.updateDraft { it.copy(active = checked) } })

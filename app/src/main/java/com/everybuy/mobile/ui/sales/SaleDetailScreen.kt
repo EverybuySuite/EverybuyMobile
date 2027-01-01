@@ -123,7 +123,7 @@ import com.everybuy.mobile.data.SaleItemDto
         Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 Text(item.productName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                Text("${item.quantity} ${item.unit}${if (item.quantity == 1) "" else "s"} · ${formatNaira(item.unitPrice)} each", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${item.quantity} ${item.unit} · ${formatNaira(item.unitPrice)} each", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(formatNaira(item.lineTotal), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         }

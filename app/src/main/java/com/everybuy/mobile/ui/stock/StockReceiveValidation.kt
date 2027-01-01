@@ -1,8 +1,21 @@
 package com.everybuy.mobile.ui.stock
 
 import com.everybuy.mobile.data.ProductDto
+import com.everybuy.mobile.core.util.unitsPerStockUnit
 
 data class StockReceiveQuantity(val bags: Int, val loosePacks: Int, val totalPacks: Int)
+
+fun validateStockReceiveUnits(product: ProductDto?, unit: String, quantityValue: String, unitCost: String): Pair<Int?, Map<String, String>> {
+    val errors = mutableMapOf<String, String>()
+    if (product == null) errors["product"] = "Choose a product."
+    val quantity = quantityValue.trim().toIntOrNull()
+    if (quantity == null || quantity <= 0) errors["quantity"] = "Enter a positive whole number of ${unit.ifBlank { "units" }}."
+    if (product != null && product.unitsPerStockUnit(unit) <= 0) errors["unit"] = "Choose a valid unit for this product."
+    if (!Regex("^(?=.*[1-9])\\d{1,12}(\\.\\d{1,2})?$").matches(unitCost.trim())) errors["unitCost"] = "Enter a positive cost per ${unit.ifBlank { "unit" }} with up to 2 decimal places."
+    if (errors.isEmpty() && quantity != null && quantity <= 1_000_000) return quantity to errors
+    if (quantity != null && quantity > 1_000_000) errors["quantity"] = "Quantity cannot exceed 1,000,000."
+    return null to errors
+}
 
 fun validateStockReceive(product: ProductDto?, bagsValue: String, looseValue: String, unitCost: String): Pair<StockReceiveQuantity?, Map<String, String>> {
     val errors = mutableMapOf<String, String>()

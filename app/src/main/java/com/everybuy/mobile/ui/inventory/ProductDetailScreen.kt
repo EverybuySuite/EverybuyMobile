@@ -35,6 +35,10 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.everybuy.mobile.core.util.formatLagosDateTime
 import com.everybuy.mobile.core.util.formatNaira
+import com.everybuy.mobile.core.util.baseUnitLabel
+import com.everybuy.mobile.core.util.formatStockCount
+import com.everybuy.mobile.core.util.packUnitLabel
+import com.everybuy.mobile.core.util.packUnitSize
 import com.everybuy.mobile.data.ProductDto
 import com.everybuy.mobile.data.StockMovementDto
 
@@ -73,22 +77,19 @@ import com.everybuy.mobile.data.StockMovementDto
             .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
         Text(product.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-        Text(listOfNotNull(brand, category, product.packName, product.size?.takeIf { it.isNotBlank() }).joinToString(" · "), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+        Text(listOfNotNull(brand, category, product.baseUnitLabel(), product.packUnitLabel(), product.size?.takeIf { it.isNotBlank() }).joinToString(" · "), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
         Spacer(Modifier.height(18.dp))
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
             Column(Modifier.padding(20.dp)) {
                 Text("Available stock", style = MaterialTheme.typography.titleMedium)
-                Text("${product.stockPacks} packs", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
-                val bags = if (product.packsPerBag > 0) product.stockPacks / product.packsPerBag else 0
-                val loose = if (product.packsPerBag > 0) product.stockPacks % product.packsPerBag else product.stockPacks
-                Text("$bags ${if (bags == 1) "bag" else "bags"} + $loose ${if (loose == 1) "pack" else "packs"}", style = MaterialTheme.typography.bodyMedium)
-                Text("${product.packsPerBag} packs per bag", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
+                Text(product.formatStockCount(product.stockPacks), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+                product.packUnitSize()?.let { Text("$it ${product.baseUnitLabel()} per ${product.packUnitLabel()}", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp)) }
             }
         }
         Spacer(Modifier.height(16.dp))
-        PriceRow("Pack", product.retailPrice, product.minRetailPrice)
+        PriceRow(product.baseUnitLabel(), product.retailPrice, product.minRetailPrice)
         Spacer(Modifier.height(10.dp))
-        PriceRow("Bag", product.bagPrice, product.minBagPrice)
+        product.packUnitLabel()?.let { PriceRow(it, product.bagPrice, product.minBagPrice) }
         if (product.halfBagPrice != null && product.minHalfBagPrice != null) {
             Spacer(Modifier.height(10.dp))
             PriceRow("Half bag", product.halfBagPrice, product.minHalfBagPrice)
@@ -97,7 +98,7 @@ import com.everybuy.mobile.data.StockMovementDto
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Product details", style = MaterialTheme.typography.titleMedium)
-                DetailLine("Pieces per pack", product.piecesPerPack?.toString() ?: "Not set")
+                DetailLine("Pieces per ${product.baseUnitLabel()}", product.piecesPerPack?.toString() ?: "Not set")
                 DetailLine("Status", if (product.active) "Active" else "Inactive")
             }
         }
@@ -149,7 +150,7 @@ import com.everybuy.mobile.data.StockMovementDto
                 movement.note?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2) }
             }
             Text(
-                "${if (positive) "+" else ""}${movement.changePacks} packs",
+                "${if (positive) "+" else ""}${movement.changePacks} base units",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = if (positive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,

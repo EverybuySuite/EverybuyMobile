@@ -13,6 +13,12 @@ const val MAX_COUNTED_PACKS = 2_147_483_647
 
 data class StockTakeCountValidation(val countedPacks: Int? = null, val message: String? = null)
 
+fun validateStockTakeBaseCount(value: String): StockTakeCountValidation {
+    val count = parseWholeNumber(value) ?: return StockTakeCountValidation(message = "Enter a whole number of base units.")
+    if (count > MAX_COUNTED_PACKS) return StockTakeCountValidation(message = "The count must be ${"%,d".format(MAX_COUNTED_PACKS)} base units or fewer.")
+    return StockTakeCountValidation(countedPacks = count)
+}
+
 fun validateStockTakeName(value: String): String? {
     val trimmed = value.trim()
     return when {

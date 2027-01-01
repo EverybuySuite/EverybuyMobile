@@ -46,6 +46,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.everybuy.mobile.core.util.formatNaira
 import com.everybuy.mobile.core.util.matchesSearch
+import com.everybuy.mobile.core.util.baseUnitLabel
+import com.everybuy.mobile.core.util.packUnitLabel
+import com.everybuy.mobile.core.util.formatStockCount
 import com.everybuy.mobile.data.CustomerListItemDto
 import com.everybuy.mobile.data.CreateSaleResultDto
 import com.everybuy.mobile.data.ProductDto
@@ -192,7 +195,7 @@ private val paymentMethods = listOf("cash" to "Cash", "transfer" to "Transfer", 
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Sell packs or bags from the same stock balance. Prices and stock are checked before the sale is saved.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Sell using each product’s configured unit or pack label. Prices and stock are checked before the sale is saved.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         state.customerWarning?.let { Text(it, color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodySmall) }
         customerRefreshError?.let {
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -220,7 +223,7 @@ private val paymentMethods = listOf("cash" to "Cash", "transfer" to "Transfer", 
                         ) {
                             Text(product.name, fontWeight = FontWeight.Medium)
                             Text(
-                                "${product.packName} · ${product.stockPacks} packs available",
+                                "${product.baseUnitLabel()}${product.packUnitLabel()?.let { " · $it" }.orEmpty()} · ${product.formatStockCount(product.stockPacks)} available",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -280,7 +283,7 @@ private val paymentMethods = listOf("cash" to "Cash", "transfer" to "Transfer", 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
                     Text(product.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text("${product.stockPacks} packs available · ${formatNaira(lineTotal.toPlainString())}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${product.formatStockCount(product.stockPacks)} available · ${formatNaira(lineTotal.toPlainString())}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 TextButton(onClick = { viewModel.removeLine(index) }) { Text("Remove") }
             }

@@ -1,6 +1,11 @@
 package com.everybuy.mobile.ui.sales
 
 import com.everybuy.mobile.data.ProductDto
+import com.everybuy.mobile.core.util.baseUnitLabel
+import com.everybuy.mobile.core.util.minimumPriceForUnit
+import com.everybuy.mobile.core.util.priceForUnit
+import com.everybuy.mobile.core.util.unitLabels
+import com.everybuy.mobile.core.util.unitsPerStockUnit
 import java.math.BigDecimal
 
 const val MAX_SALE_LINES = 100
@@ -9,7 +14,7 @@ private val pricePattern = Regex("""^\d{1,12}(\.\d{1,2})?$""")
 
 data class SaleLineDraft(
     val productId: String,
-    val unit: String = "Pack",
+    val unit: String = "",
     val quantity: Int = 1,
     val unitPrice: String = "",
 )
@@ -21,35 +26,23 @@ data class SaleLineView(
     val packsRequired: Long,
 )
 
-fun saleUnitPrice(product: ProductDto, unit: String): String = when (unit) {
-    "Bag" -> product.bagPrice
-    "Half Bag" -> product.halfBagPrice ?: ""
-    else -> product.retailPrice
-}
+fun saleUnitPrice(product: ProductDto, unit: String): String = product.priceForUnit(unit)
 
-fun saleUnitMinimumPrice(product: ProductDto, unit: String): String = when (unit) {
-    "Bag" -> product.minBagPrice
-    "Half Bag" -> product.minHalfBagPrice ?: ""
-    else -> product.minRetailPrice
-}
+fun saleUnitMinimumPrice(product: ProductDto, unit: String): String = product.minimumPriceForUnit(unit)
 
-fun salePacksPerUnit(product: ProductDto, unit: String): Int = when (unit) {
-    "Bag" -> product.packsPerBag
-    "Half Bag" -> if (product.packsPerBag % 2 == 0) product.packsPerBag / 2 else 0
-    else -> 1
-}
+fun salePacksPerUnit(product: ProductDto, unit: String): Int = product.unitsPerStockUnit(unit)
 
-fun isSaleUnitAvailable(product: ProductDto, unit: String): Boolean = when (unit) {
-    "Bag" -> product.bagPrice.toBigDecimalOrNull()?.let { it > BigDecimal.ZERO } == true && product.packsPerBag > 0
-    "Half Bag" -> product.halfBagPrice?.toBigDecimalOrNull()?.let { it > BigDecimal.ZERO } == true &&
+fun isSaleUnitAvailable(product: ProductDto, unit: String): Boolean = when {
+    unit.equals("Half Bag", ignoreCase = true) -> product.halfBagPrice?.toBigDecimalOrNull()?.let { it > BigDecimal.ZERO } == true &&
         product.minHalfBagPrice?.toBigDecimalOrNull()?.let { it > BigDecimal.ZERO } == true &&
         product.packsPerBag > 0 && product.packsPerBag % 2 == 0
-    "Pack" -> product.retailPrice.toBigDecimalOrNull()?.let { it > BigDecimal.ZERO } == true
-    else -> false
+    else -> salePacksPerUnit(product, unit) > 0 && saleUnitPrice(product, unit).toBigDecimalOrNull()?.let { it > BigDecimal.ZERO } == true
 }
 
 fun availableSaleUnits(product: ProductDto): List<String> =
-    listOf("Pack", "Bag", "Half Bag").filter { isSaleUnitAvailable(product, it) }
+    (if (product.packSize == null && !product.packName.isNullOrBlank()) listOf("Pack", "Bag") else product.unitLabels())
+        .plus(listOf("Half Bag").filter { product.halfBagPrice != null })
+        .distinctBy { it.lowercase() }.filter { isSaleUnitAvailable(product, it) }
 
 fun maxSaleQuantity(product: ProductDto, unit: String): Int {
     val packsPerUnit = salePacksPerUnit(product, unit)
@@ -90,7 +83,7 @@ fun validateSaleForSubmit(
     }
     for ((productId, demanded) in demandedByProduct) {
         val product = lines.first { it.product.id == productId }.product
-        if (demanded > product.stockPacks) return "Not enough stock for ${product.name}: $demanded packs requested, ${product.stockPacks} available."
+        if (demanded > product.stockPacks) return "Not enough stock for ${product.name}: $demanded ${product.baseUnitLabel()} requested, ${product.stockPacks} available."
     }
 
     val paid = (if (amountPaid.isBlank()) "0" else amountPaid.trim()).toBigDecimalOrNull() ?: return "Amount paid must be a valid amount."

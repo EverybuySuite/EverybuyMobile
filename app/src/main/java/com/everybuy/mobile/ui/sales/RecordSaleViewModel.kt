@@ -129,7 +129,7 @@ sealed interface RecordSaleState {
             current.copy(lines = current.lines.map { if (it === existing) it.copy(quantity = (it.quantity + 1).coerceAtMost(max)) else it }, search = "", error = null)
         } else {
             current.copy(
-                lines = current.lines + SaleLineDraft(productId = product.id, unit = "Pack", quantity = 1, unitPrice = product.retailPrice),
+                lines = current.lines + SaleLineDraft(productId = product.id, unit = availableSaleUnits(product).firstOrNull().orEmpty(), quantity = 1, unitPrice = saleUnitPrice(product, availableSaleUnits(product).firstOrNull().orEmpty())),
                 search = "",
                 error = null,
             )

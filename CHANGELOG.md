@@ -9,6 +9,13 @@ documented Git-history fallback and never includes unrelated **Unreleased** entr
 
 ## [Unreleased]
 
+### 2027-01-01 — User-defined stock units and pack sizes (M-12)
+- Updated product DTOs and mutations for the backend `baseUnit`, optional `packName`, and positive `packSize` contract while retaining legacy compatibility fields.
+- Replaced closed product pack choices with suggested-label selectors plus editable custom labels and a clear single-unit option.
+- Updated receiving, adjustments, sales, stocktakes, inventory, product details, stock movements, receipts, and low-stock displays to use each product’s configured labels and conversions.
+- Added unit conversion/formatting tests for custom labels and single-unit products.
+- Validation: `./gradlew --no-daemon assembleDebug lintDebug testDebugUnitTest` passed with 179 tests, zero errors, and no lint issues.
+
 ### 2027-01-01 — Password-reset deep-link vulnerability fix (M-02 follow-up)
 - Replaced vulnerable `everybuy://reset-password` custom scheme with verified HTTPS Android App Link using authorized domain and strict host/path validation
 - Removed `everybuy://reset-password` intent filter from `AndroidManifest.xml`; added `https://${inviteHost}/reset-password` app link with autoVerify

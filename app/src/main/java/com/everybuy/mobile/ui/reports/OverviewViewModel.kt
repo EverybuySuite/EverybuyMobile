@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.everybuy.mobile.data.DailyOverview
 import com.everybuy.mobile.data.ReportsRepository
+import com.everybuy.mobile.data.ProductsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,7 +17,7 @@ sealed interface OverviewState {
     data class Failed(val message: String, val forbidden: Boolean = false, val sessionExpired: Boolean = false) : OverviewState
 }
 
-@HiltViewModel class OverviewViewModel @Inject constructor(private val repository: ReportsRepository) : ViewModel() {
+@HiltViewModel class OverviewViewModel @Inject constructor(private val repository: ReportsRepository, private val productsRepository: ProductsRepository) : ViewModel() {
     private val _state = MutableStateFlow<OverviewState>(OverviewState.Loading)
     val state = _state.asStateFlow()
     private val _refreshing = MutableStateFlow(false)
@@ -25,7 +26,12 @@ sealed interface OverviewState {
     fun refresh() = viewModelScope.launch {
         if (_state.value is OverviewState.Ready) _refreshing.value = true else _state.value = OverviewState.Loading
         try {
-            _state.value = OverviewState.Ready(repository.dailyOverview())
+            val report = repository.dailyOverview()
+            val products = try { productsRepository.productsOnly().associateBy { it.id } } catch (_: Exception) { emptyMap() }
+            _state.value = OverviewState.Ready(report.copy(lowStock = report.lowStock.map { row ->
+                val product = products[row.productId]
+                row.copy(baseUnit = product?.baseUnit ?: row.baseUnit, packName = product?.packName ?: row.packName)
+            }))
         } catch (e: retrofit2.HttpException) {
             _state.value = if (e.code() == 401) OverviewState.Failed("Your session has expired.", forbidden = true, sessionExpired = true)
             else if (e.code() == 403) OverviewState.Failed("You don’t have access to reports.", forbidden = true)
