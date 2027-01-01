@@ -83,6 +83,18 @@ class AuthSessionRepositoryTest {
         assertNull(store.snapshot)
         assertTrue(store.cleared)
     }
+    @Test fun `switching business replaces cached membership and clears old active business`() = runBlocking {
+        val store = Store(LocalAuthSnapshot(user, business.id, business))
+        val repository = repository(store) { path ->
+            200 to if (path.endsWith("get-session")) session else """{"businesses":[{"id":"b","name":"Shop","role":"owner"},{"id":"b2","name":"Second","role":"manager"}],"creationCap":{"ownedCount":1,"limit":2,"canCreateBusiness":true}}"""
+        }
+        repository.localStartupState()
+        val switched = repository.selectBusiness("b2")
+        assertEquals(AuthState.SignedIn(user, BusinessMembership("b2", "Second", "manager")), switched)
+        assertEquals("b2", store.snapshot?.activeBusinessId)
+        assertEquals("b2", store.snapshot?.membership?.id)
+        assertEquals("manager", store.snapshot?.membership?.role)
+    }
     @Test fun `sign up sends global account with verification callback`() = runBlocking {
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             assertEquals("/api/v1/auth/sign-up/email", chain.request().url.encodedPath)

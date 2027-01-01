@@ -30,17 +30,20 @@ class SettingsValidationTest {
         assertNull(validateSupplier("Ada", "0803"))
     }
 
-    @Test fun `invites need a name and a plausible email`() {
-        assertEquals("Enter the staff member’s name.", validateStaffInvite("", "ada@example.com"))
-        assertEquals("Enter an email address.", validateStaffInvite("Ada", ""))
-        assertEquals("Enter a valid email address.", validateStaffInvite("Ada", "ada"))
-        assertNull(validateStaffInvite("Ada", "ada@example.com"))
+    @Test fun `team invites need a plausible email and canonical role`() {
+        assertEquals("Enter an email address.", validateTeamInvite("", "staff"))
+        assertEquals("Enter a valid email address.", validateTeamInvite("ada", "staff"))
+        assertEquals("Choose a valid role.", validateTeamInvite("ada@example.com", "supervisor"))
+        assertNull(validateTeamInvite("ada@example.com", "manager"))
     }
 
-    @Test fun `profile name matches the name field rules`() {
+    @Test fun `profile and business names match the name field rules`() {
         assertEquals("Enter your name.", validateProfileName(""))
         assertEquals("Keep your name to 120 characters or fewer.", validateProfileName("a".repeat(121)))
         assertNull(validateProfileName("Ada Obi"))
+        assertEquals("Enter a business name.", validateBusinessName(" "))
+        assertEquals("Keep the business name to 120 characters or fewer.", validateBusinessName("a".repeat(121)))
+        assertNull(validateBusinessName("Everybuy"))
     }
 
     @Test fun `only pending invitations are shown`() {
@@ -58,12 +61,26 @@ class SettingsValidationTest {
         assertEquals("Lagos", shopValue("Lagos"))
     }
 
-    @Test fun `shop edit input starts from the loaded row`() {
-        val input = shopSettingsInput(ShopSettingsDto(id = "s1", name = "Everybuy", address = null, phone = "0803", currency = "NGN", timezone = "Africa/Lagos", receiptFooter = null))
-        assertEquals("Everybuy", input.name)
-        assertEquals("0803", input.phone)
-        assertNull(input.address)
-        assertEquals("Africa/Lagos", input.timezone)
+    @Test fun `shop edit input starts from the loaded row and gates the owner weekly flag`() {
+        val shop = ShopSettingsDto(
+            id = "s1",
+            name = "Everybuy",
+            address = null,
+            phone = "0803",
+            currency = "NGN",
+            timezone = "Africa/Lagos",
+            weeklyReportEnabled = false,
+            receiptFooter = null,
+        )
+        val managerInput = shopSettingsInput(shop)
+        assertEquals("Everybuy", managerInput.name)
+        assertEquals("0803", managerInput.phone)
+        assertNull(managerInput.address)
+        assertEquals("Africa/Lagos", managerInput.timezone)
+        assertNull(managerInput.weeklyReportEnabled)
+        assertEquals(false, shopSettingsInput(shop, includeWeeklyReport = true).weeklyReportEnabled)
+        assertEquals(false, managerInput.toJson().containsKey("weeklyReportEnabled"))
+        assertEquals(true, shopSettingsInput(shop, includeWeeklyReport = true).toJson().containsKey("weeklyReportEnabled"))
     }
 
     @Test fun `category read shape matches the backend`() {

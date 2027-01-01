@@ -46,9 +46,25 @@ private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
 
 @Serializable data class SignInRequest(val email: String, val password: String)
 @Serializable data class CodeRequest(val code: String)
-@Serializable data class AuthUser(val id: String = "", val name: String = "", val email: String = "")
+@Serializable data class AuthUser(val id: String = "", val name: String = "", val email: String = "", val twoFactorEnabled: Boolean = false)
 @Serializable data class AuthSession(val expiresAt: String = "")
 @Serializable data class SessionPayload(val session: AuthSession, val user: AuthUser)
+@Serializable data class AccountSessionDto(
+    val id: String = "",
+    val token: String = "",
+    val userId: String = "",
+    val expiresAt: String = "",
+    val createdAt: String = "",
+    val updatedAt: String = "",
+    val ipAddress: String? = null,
+    val userAgent: String? = null,
+)
+@Serializable data class PasskeyDto(
+    val id: String = "",
+    val name: String? = null,
+    val createdAt: String = "",
+    val credentialID: String? = null,
+)
 @Serializable data class SignInPayload(val redirect: Boolean = false, val token: String? = null, val user: AuthUser? = null, val twoFactorRedirect: Boolean = false)
 @Serializable data class StaffProfile(val userId: String, val staffId: String, val name: String, val email: String, val role: String, val active: Boolean)
 
@@ -63,7 +79,17 @@ interface AuthApi {
     @retrofit2.http.POST("auth/sign-in/email") suspend fun signIn(@retrofit2.http.Body body: SignInRequest): SignInPayload
     @retrofit2.http.GET("auth/get-session") suspend fun getSession(): JsonElement?
     @retrofit2.http.POST("auth/sign-out") suspend fun signOut(): JsonElement
+    @retrofit2.http.POST("auth/two-factor/verify-otp") suspend fun verifyOtp(@retrofit2.http.Body body: CodeRequest): SignInPayload
     @retrofit2.http.POST("auth/two-factor/verify-totp") suspend fun verifyTotp(@retrofit2.http.Body body: CodeRequest): SignInPayload
+    @retrofit2.http.POST("auth/change-password") suspend fun changePassword(@retrofit2.http.Body body: JsonObject): JsonObject
+    @retrofit2.http.GET("auth/list-sessions") suspend fun listSessions(): List<AccountSessionDto>
+    @retrofit2.http.POST("auth/revoke-other-sessions") suspend fun revokeOtherSessions(): JsonObject
+    @retrofit2.http.POST("auth/revoke-session") suspend fun revokeSession(@retrofit2.http.Body body: JsonObject): JsonObject
+    @retrofit2.http.GET("auth/passkey/list-user-passkeys") suspend fun passkeys(): List<PasskeyDto>
+    @retrofit2.http.POST("auth/passkey/delete-passkey") suspend fun deletePasskey(@retrofit2.http.Body body: JsonObject): JsonObject
+    @retrofit2.http.POST("auth/two-factor/enable") suspend fun enableTwoFactor(@retrofit2.http.Body body: JsonObject): JsonObject
+    @retrofit2.http.POST("auth/two-factor/disable") suspend fun disableTwoFactor(@retrofit2.http.Body body: JsonObject): JsonObject
+    @retrofit2.http.POST("auth/delete-user") suspend fun deleteUser(@retrofit2.http.Body body: JsonObject): JsonObject
     @retrofit2.http.POST("auth/request-password-reset") suspend fun requestPasswordReset(@retrofit2.http.Body body: JsonObject): JsonObject
     @retrofit2.http.POST("auth/reset-password") suspend fun resetPassword(@retrofit2.http.Body body: JsonObject): JsonObject
     @retrofit2.http.GET("auth/organization/get-invitation") suspend fun invitePreview(@retrofit2.http.Query("id") invitationId: String): InvitePreviewDto
@@ -356,7 +382,8 @@ object NetworkModule {
     @Provides @Singleton fun expensesApi(client: okhttp3.Call.Factory): ExpensesApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(ExpensesApi::class.java)
     @Provides @Singleton fun auditApi(client: okhttp3.Call.Factory): AuditApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(AuditApi::class.java)
     @Provides @Singleton fun adminSettingsApi(client: okhttp3.Call.Factory): AdminSettingsApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(AdminSettingsApi::class.java)
-    @Provides @Singleton fun adminStaffApi(client: okhttp3.Call.Factory, jar: EncryptedCookieJar): AdminStaffApi = OrganizationStaffApi(Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(OrganizationApi::class.java), jar)
+    @Provides @Singleton fun businessAdminApi(client: okhttp3.Call.Factory): BusinessAdminApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(BusinessAdminApi::class.java)
+    @Provides @Singleton fun adminStaffApi(client: okhttp3.Call.Factory, jar: EncryptedCookieJar, businessAdminApi: BusinessAdminApi): AdminStaffApi = OrganizationStaffApi(Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(OrganizationApi::class.java), businessAdminApi, jar)
     @Provides @Singleton fun adminCatalogApi(client: okhttp3.Call.Factory): AdminCatalogApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(AdminCatalogApi::class.java)
     @Provides @Singleton fun adminSuppliersApi(client: okhttp3.Call.Factory): AdminSuppliersApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(AdminSuppliersApi::class.java)
     @Provides @Singleton fun profileApi(client: okhttp3.Call.Factory): ProfileApi = Retrofit.Builder().baseUrl(com.everybuy.mobile.BuildConfig.API_BASE_URL).callFactory(client).addConverterFactory(json.asConverterFactory("application/json".toMediaType())).build().create(ProfileApi::class.java)
@@ -402,7 +429,14 @@ sealed interface AuthState {
       catch (_: Exception) { AuthState.Error("Couldn’t sign in. Check your details and verify your email, then try again.") }
 
     suspend fun verifyTotp(code: String): AuthState = try {
-        api.verifyTotp(CodeRequest(code.trim()))
+        val request = CodeRequest(code.trim())
+        try {
+            api.verifyOtp(request)
+        } catch (e: retrofit2.HttpException) {
+            // Accounts that enrolled an authenticator app before email OTP was
+            // enabled still verify through the TOTP endpoint.
+            if (e.code() == 400 || e.code() == 401 || e.code() == 404) api.verifyTotp(request) else throw e
+        }
         restore()
     } catch (e: kotlinx.coroutines.CancellationException) { throw e }
       catch (_: Exception) { AuthState.Error("Couldn’t verify that code. Try again.", twoFactor = true) }
@@ -461,6 +495,46 @@ sealed interface AuthState {
     suspend fun previewInvitation(invitationId: String): InvitePreviewDto = api.invitePreview(invitationId)
 
     suspend fun resendVerification(email: String) = api.resendVerification(email)
+
+    suspend fun changePassword(currentPassword: String, newPassword: String) {
+        api.changePassword(buildJsonObject {
+            put("currentPassword", JsonPrimitive(currentPassword))
+            put("newPassword", JsonPrimitive(newPassword))
+            put("revokeOtherSessions", JsonPrimitive(true))
+        })
+    }
+
+    suspend fun sessions(): List<AccountSessionDto> = api.listSessions()
+
+    suspend fun revokeOtherSessions() {
+        api.revokeOtherSessions()
+    }
+
+    suspend fun revokeSession(token: String) {
+        api.revokeSession(buildJsonObject { put("token", JsonPrimitive(token)) })
+    }
+
+    suspend fun passkeys(): List<PasskeyDto> = api.passkeys()
+
+    suspend fun deletePasskey(id: String) {
+        api.deletePasskey(buildJsonObject { put("id", JsonPrimitive(id)) })
+    }
+
+    suspend fun enableTwoFactorOtp(password: String) {
+        api.enableTwoFactor(buildJsonObject {
+            put("method", JsonPrimitive("otp"))
+            put("password", JsonPrimitive(password))
+        })
+    }
+
+    suspend fun disableTwoFactor(password: String) {
+        api.disableTwoFactor(buildJsonObject { put("password", JsonPrimitive(password)) })
+    }
+
+    suspend fun deleteAccount(password: String) {
+        api.deleteUser(buildJsonObject { put("password", JsonPrimitive(password)) })
+        expire()
+    }
 
     suspend fun acceptInvitation(invitationId: String) {
         api.acceptInvite(AcceptInviteInput(invitationId).toJson())
